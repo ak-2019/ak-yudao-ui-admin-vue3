@@ -1,5 +1,10 @@
 import dayjs from 'dayjs'
-import { formatDateTime } from '@/views/finance/stock/utils/format'
+import {
+  formatDateTime,
+  formatNumber,
+  formatPercent,
+  formatPrice
+} from '@/views/finance/stock/utils/format'
 import type { StockTradePlanRecommendationDraftVO } from '@/api/finance/stock/trade-plan'
 import type {
   StockTradePlanSaveVO,
@@ -121,3 +126,44 @@ export const isPlanModified = (plan: StockTradePlanVO) =>
   dayjs(plan.planModifiedTime).diff(dayjs(plan.establishedTime), 'second') > 0
 
 export const formatTime = (value?: string | null) => formatDateTime(value, 'YYYY-MM-DD HH:mm')
+
+export const formatExecutionPrice = (value?: number | null) => formatPrice(value, 3)
+
+export const formatExecutionAmount = (value?: number | null) =>
+  formatNumber(value, { digits: 0, minDigits: 0 })
+
+export const formatExecutionRate = (value?: number | null) =>
+  value === null || value === undefined ? '--' : `${value.toFixed(1)}%`
+
+export const formatEntryDeviation = (value?: number | null) =>
+  formatPercent(value, { digits: 2, sign: true })
+
+export const executionCheckStatusLabel = (status: string) => {
+  if (status === 'ADHERED') return '遵守'
+  if (status === 'VIOLATED') return '违反'
+  return '无法判断'
+}
+
+export const executionCheckStatusTagType = (
+  status: string
+): 'success' | 'danger' | 'info' => {
+  if (status === 'ADHERED') return 'success'
+  if (status === 'VIOLATED') return 'danger'
+  return 'info'
+}
+
+export const entryPriceStatusLabel = (status: string) => {
+  if (status === 'IN_RANGE') return '区间内'
+  if (status === 'ABOVE_RANGE') return '高于区间'
+  if (status === 'BELOW_RANGE') return '低于区间'
+  if (status === 'NOT_CONFIGURED') return '未设买入区间'
+  return '暂无价格'
+}
+
+export const entryPriceStatusTagType = (
+  status: string
+): 'success' | 'warning' | 'danger' | 'info' => {
+  if (status === 'IN_RANGE') return 'success'
+  if (status === 'ABOVE_RANGE' || status === 'BELOW_RANGE') return 'danger'
+  return 'info'
+}

@@ -55,6 +55,30 @@
           </el-select>
         </div>
 
+        <div v-if="executionSummary" class="execution-summary">
+          <div class="execution-summary__stats">
+            <span>
+              <small>已执行</small>
+              <strong>{{ executionSummary.linkedPlanCount }} / {{ executionSummary.planCount }}</strong>
+            </span>
+            <span>
+              <small>执行率</small>
+              <strong>{{ formatExecutionRate(executionSummary.executionRate) }}</strong>
+            </span>
+            <span>
+              <small>遵守率</small>
+              <strong>{{ formatExecutionRate(executionSummary.adherenceRate) }}</strong>
+            </span>
+            <span>
+              <small>平均偏离</small>
+              <strong>{{ formatEntryDeviation(executionSummary.averageEntryDeviationRate) }}</strong>
+            </span>
+          </div>
+          <p v-if="executionSummary.violatedCount > 0">
+            发现 {{ executionSummary.violatedCount }} 项计划违反，点击计划查看偏离明细
+          </p>
+        </div>
+
         <div v-loading="listLoading" class="plan-list">
           <button
             v-for="plan in plans"
@@ -232,6 +256,117 @@
             </el-button>
             <small>仅预填结构与示例，不生成价格、止损或仓位</small>
           </div>
+
+          <section v-if="selectedExecution" class="execution-panel">
+            <div class="execution-panel__heading">
+              <div>
+                <span class="pane-label">执行联动</span>
+                <strong>{{
+                  selectedExecution.linked ? '已关联成交记录' : '暂无关联成交'
+                }}</strong>
+              </div>
+              <div class="execution-panel__tags">
+                <el-tag
+                  v-if="selectedExecution.linked"
+                  size="small"
+                  effect="plain"
+                  :type="selectedExecution.trustedPreTradePlan ? 'success' : 'warning'"
+                >
+                  {{
+                    selectedExecution.trustedPreTradePlan
+                      ? '事前计划未被改写'
+                      : '成交后修改过计划'
+                  }}
+                </el-tag>
+                <el-tag
+                  v-if="selectedExecution.linked"
+                  size="small"
+                  effect="plain"
+                  :type="entryPriceStatusTagType(selectedExecution.entryPriceStatus)"
+                >
+                  {{ entryPriceStatusLabel(selectedExecution.entryPriceStatus) }}
+                </el-tag>
+                <el-tag
+                  v-if="selectedExecution.linked && selectedExecution.adherenceRate !== null"
+                  size="small"
+                  effect="plain"
+                >
+                  检查遵守率 {{ formatExecutionRate(selectedExecution.adherenceRate) }}
+                </el-tag>
+              </div>
+            </div>
+            <template v-if="selectedExecution.linked">
+              <div class="execution-facts">
+                <div>
+                  <span>首笔买入</span>
+                  <strong>
+                    {{ formatTime(selectedExecution.firstTradeTime) }} ·
+                    {{ formatExecutionPrice(selectedExecution.firstBuyPrice) }}
+                  </strong>
+                </div>
+                <div>
+                  <span>成交笔数</span>
+                  <strong>
+                    买 {{ selectedExecution.buyCount }} / 卖 {{ selectedExecution.sellCount }}
+                  </strong>
+                </div>
+                <div>
+                  <span>成交均价</span>
+                  <strong>
+                    买 {{ formatExecutionPrice(selectedExecution.averageBuyPrice) }} / 卖
+                    {{ formatExecutionPrice(selectedExecution.averageSellPrice) }}
+                  </strong>
+                </div>
+                <div>
+                  <span>持有天数</span>
+                  <strong>
+                    {{ selectedExecution.holdingDays ?? 0 }} 天
+                    <template v-if="selectedExecution.plannedHoldingDays">
+                      / 计划 {{ selectedExecution.plannedHoldingDays }} 天
+                    </template>
+                  </strong>
+                </div>
+                <div>
+                  <span>买入区间偏离</span>
+                  <strong :class="deviationClass(selectedExecution.entryDeviationRate)">
+                    {{ formatEntryDeviation(selectedExecution.entryDeviationRate) }}
+                  </strong>
+                </div>
+                <div>
+                  <span>成交金额</span>
+                  <strong>
+                    买 {{ formatExecutionAmount(selectedExecution.buyAmount) }} / 卖
+                    {{ formatExecutionAmount(selectedExecution.sellAmount) }}
+                  </strong>
+                </div>
+              </div>
+              <div v-if="selectedExecution.checks.length" class="execution-checks">
+                <div
+                  v-for="check in selectedExecution.checks"
+                  :key="check.code"
+                  class="execution-check"
+                >
+                  <el-tag
+                    size="small"
+                    effect="plain"
+                    :type="executionCheckStatusTagType(check.status)"
+                  >
+                    {{ executionCheckStatusLabel(check.status) }}
+                  </el-tag>
+                  <div>
+                    <strong>{{ check.label }}</strong>
+                    <span>{{ check.message }}</span>
+                    <small>
+                      计划 {{ check.plannedValue || '--' }} · 实际 {{ check.actualValue || '--' }}
+                    </small>
+                  </div>
+                </div>
+              </div>
+            </template>
+            <p v-else class="execution-empty">
+              该计划建立后尚未匹配到同股票买入成交；录入成交记录后会自动计算关联与偏离。
+            </p>
+          </section>
 
           <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
             <div class="form-grid form-grid--three">
@@ -436,6 +571,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { StockApi, type FinanceMarket, type StockSearchVO } from '@/api/finance/stock'
 import {
   StockTradePlanApi,
+  type StockTradePlanExecutionSummaryVO,
   type StockTradePlanRecommendationVO,
   type StockTradePlanStatus,
   type StockTradePlanTemplateVO,
@@ -447,6 +583,14 @@ import {
   emptyForm,
   formatRecommendationNumber,
   formatRecommendationRange as formatRecommendationRangeValue,
+  executionCheckStatusLabel,
+  executionCheckStatusTagType,
+  entryPriceStatusLabel,
+  entryPriceStatusTagType,
+  formatEntryDeviation,
+  formatExecutionAmount,
+  formatExecutionPrice,
+  formatExecutionRate,
   formatTime,
   isEmptyValue,
   isPlanModified,
@@ -480,6 +624,7 @@ const fixedStock = ref<StockTradePlanDialogContext>()
 const selectedSearchStockId = ref<number>()
 const stockOptions = ref<StockSearchVO[]>([])
 const plans = ref<StockTradePlanVO[]>([])
+const executionSummary = ref<StockTradePlanExecutionSummaryVO>()
 const templates = ref<StockTradePlanTemplateVO[]>([])
 const statusFilter = ref<StockTradePlanStatus>()
 const activeTemplate = ref<string>()
@@ -495,6 +640,15 @@ const selectedSearchStock = computed(() =>
 const contextStockId = computed(() => fixedStock.value?.stockId)
 const queryStockId = computed(() => contextStockId.value || selectedSearchStockId.value)
 const selectedPlan = computed(() => plans.value.find((item) => item.id === form.id))
+const selectedExecution = computed(() =>
+  executionSummary.value?.items.find((item) => item.planId === form.id)
+)
+const deviationClass = (value?: number | null) =>
+  value === null || value === undefined || value === 0
+    ? ''
+    : value > 0
+      ? 'positive-number'
+      : 'negative-number'
 const editorReady = computed(() => Boolean(form.stockId))
 const contextTitle = computed(() => {
   if (fixedStock.value?.stockId) {
@@ -577,6 +731,14 @@ const loadTemplates = async () => {
   if (templates.value.length === 0) templates.value = await StockTradePlanApi.getTemplates()
 }
 
+const loadExecutionSummary = async () => {
+  try {
+    executionSummary.value = await StockTradePlanApi.getExecutionSummary()
+  } catch {
+    executionSummary.value = undefined
+  }
+}
+
 const open = async (context?: StockTradePlanDialogContext) => {
   fixedStock.value = context?.stockId ? context : undefined
   selectedSearchStockId.value = undefined
@@ -585,7 +747,7 @@ const open = async (context?: StockTradePlanDialogContext) => {
   resetForm(context?.stockId, context?.episodeId)
   resetRecommendation()
   dialogVisible.value = true
-  await Promise.all([loadPlans(), loadTemplates()])
+  await Promise.all([loadPlans(), loadTemplates(), loadExecutionSummary()])
 }
 
 const startCreate = () => resetForm(queryStockId.value, fixedStock.value?.episodeId)
@@ -718,7 +880,7 @@ const submitPlan = async () => {
       savedId = await StockTradePlanApi.create(buildTradePlanPayload(form))
       message.success('事前交易计划已建立')
     }
-    await loadPlans()
+    await Promise.all([loadPlans(), loadExecutionSummary()])
     const saved = plans.value.find((item) => item.id === savedId)
     if (saved) selectPlan(saved)
     emit('saved')
@@ -733,7 +895,7 @@ const deletePlan = async () => {
   await StockTradePlanApi.delete(form.id)
   message.success('交易计划已删除')
   resetForm(queryStockId.value, fixedStock.value?.episodeId)
-  await loadPlans()
+  await Promise.all([loadPlans(), loadExecutionSummary()])
   emit('saved')
 }
 
@@ -1074,6 +1236,132 @@ defineExpose({ open })
   flex: 1;
 }
 
+.execution-summary {
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+
+.execution-summary__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.execution-summary__stats span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.execution-summary__stats small,
+.execution-facts span,
+.execution-check small {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.execution-summary__stats strong {
+  font-size: 14px;
+  color: var(--el-text-color-primary);
+}
+
+.execution-summary p {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2);
+}
+
+.execution-panel {
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-bg-color);
+}
+
+.execution-panel__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.execution-panel__heading > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.execution-panel__tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.execution-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 10px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 6px;
+}
+
+.execution-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.execution-facts strong {
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+}
+
+.execution-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.execution-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+.execution-check > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.execution-check strong {
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+}
+
+.execution-check span {
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+
+.execution-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
 @media (width <= 760px) {
   .plan-context-bar,
   .plan-editor-heading,
@@ -1109,8 +1397,17 @@ defineExpose({ open })
   .form-grid--three,
   .form-grid--four,
   .ai-plan-summary-grid,
-  .ai-plan-columns {
+  .ai-plan-columns,
+  .execution-facts {
     grid-template-columns: 1fr;
+  }
+
+  .execution-panel__heading {
+    flex-direction: column;
+  }
+
+  .execution-panel__tags {
+    justify-content: flex-start;
   }
 
   .ai-plan-panel__heading .el-button,

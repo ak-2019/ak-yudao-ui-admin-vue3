@@ -106,7 +106,74 @@ export interface StockTradePlanRecommendationVO {
   warnings: string[]
 }
 
+export interface StockTradePlanExecutionCheckVO {
+  code: string
+  label: string
+  status: 'ADHERED' | 'VIOLATED' | 'NOT_JUDGABLE'
+  plannedValue: string | null
+  actualValue: string | null
+  message: string
+}
+
+export interface StockTradePlanExecutionVO {
+  planId: number
+  stockId: number
+  market: FinanceMarket | null
+  code: string | null
+  name: string | null
+  episodeId: string | null
+  status: StockTradePlanStatus
+  tradeStyle: string | null
+  strategyType: string | null
+  plannedBuyPriceMin: number | null
+  plannedBuyPriceMax: number | null
+  stopLossPrice: number | null
+  targetPrice: number | null
+  plannedHoldingDays: number | null
+  establishedTime: string
+  planModifiedTime: string | null
+  linked: boolean
+  planModifiedAfterTrade: boolean
+  trustedPreTradePlan: boolean
+  linkStatus: string
+  firstTradeTime: string | null
+  lastTradeTime: string | null
+  firstBuyPrice: number | null
+  averageBuyPrice: number | null
+  averageSellPrice: number | null
+  buyAmount: number | null
+  sellAmount: number | null
+  buyCount: number
+  sellCount: number
+  closed: boolean
+  holdingDays: number | null
+  entryPriceStatus: string
+  entryDeviationRate: number | null
+  stopLossStatus: string
+  targetStatus: string
+  adherenceRate: number | null
+  checks: StockTradePlanExecutionCheckVO[]
+}
+
+export interface StockTradePlanExecutionSummaryVO {
+  planCount: number
+  linkedPlanCount: number
+  trustedPlanCount: number
+  adheredCount: number
+  violatedCount: number
+  notJudgableCount: number
+  adherenceRate: number | null
+  executionRate: number | null
+  averageEntryDeviationRate: number | null
+  items: StockTradePlanExecutionVO[]
+}
+
 export const StockTradePlanApi = {
+  getExecutionSummary: () =>
+    request.get<StockTradePlanExecutionSummaryVO>({
+      url: '/finance/stock-trade-plan/execution-summary'
+    }),
+
   getList: (params?: StockTradePlanQuery) =>
     request.get<StockTradePlanVO[]>({ url: '/finance/stock-trade-plan/list', params }),
 
