@@ -74,7 +74,7 @@ const timeframeOptions = [
 const maPeriods: MaPeriod[] = [5, 10, 15, 20, 30, 60, 250]
 const selectedMaPeriods = ref<MaPeriod[]>([5, 10, 20, 60])
 const palette = financeChartPalette()
-const maColors: Record<MaPeriod, string> = {
+const maColors = computed<Record<MaPeriod, string>>(() => ({
   5: palette.warning,
   10: palette.info,
   15: palette.ai,
@@ -82,7 +82,7 @@ const maColors: Record<MaPeriod, string> = {
   30: palette.warningStrong,
   60: palette.textSecondary,
   250: palette.indigo
-}
+}))
 
 const sortedDailyData = computed<ChartBar[]>(() =>
   [...props.data]
@@ -263,8 +263,8 @@ const chartOptions = computed<EChartsOption>(() => {
     smooth: false,
     connectNulls: false,
     data: calculateSma(closes, period),
-    lineStyle: { width: 1.4, color: maColors[period] },
-    itemStyle: { color: maColors[period] },
+    lineStyle: { width: 1.4, color: maColors.value[period] },
+    itemStyle: { color: maColors.value[period] },
     tooltip: { valueFormatter: formatIndicatorValue }
   }))
   const buildSignalSeries = (

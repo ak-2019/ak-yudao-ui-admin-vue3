@@ -2,7 +2,9 @@
   <div class="statistics-workbench">
     <div class="statistics-primary">
       <span>全账户综合成功率</span>
-      <strong :class="changeClass(winRate)">{{ formatPercent(winRate) }}</strong>
+      <strong :class="changeClass(winRate)">
+        <FinanceAnimatedNumber :value="winRate" :formatter="formatPercent" />
+      </strong>
       <small>{{ sampleCount }} 只有效股票</small>
     </div>
     <div class="statistics-distribution">
@@ -33,7 +35,7 @@
       <div class="context-metric">
         <span>平均累计涨幅</span>
         <strong :class="changeClass(averageCumulativeChange)">
-          {{ formatPercent(averageCumulativeChange) }}
+          <FinanceAnimatedNumber :value="averageCumulativeChange" :formatter="formatPercent" />
         </strong>
       </div>
       <div class="context-metric" :class="{ 'context-metric--warning': quoteIssueCount > 0 }">
@@ -45,6 +47,7 @@
 </template>
 
 <script setup lang="ts">
+import { FinanceAnimatedNumber } from '@/views/finance/stock/components/ui'
 import { changeClass, formatPercent as formatPercentValue } from '@/views/finance/stock/utils/format'
 
 defineProps<{

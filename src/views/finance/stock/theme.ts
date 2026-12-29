@@ -1,3 +1,5 @@
+import { ref } from 'vue'
+
 /**
  * 财务主题色解析：ECharts 等 Canvas 场景无法使用 CSS var()，这里按当前明暗主题解析设计变量。
  * 变量定义见 ./styles/tokens.css。
@@ -36,8 +38,52 @@ const TOKEN_FALLBACKS = {
 
 export type FinanceToken = keyof typeof TOKEN_FALLBACKS
 
-/** 读取当前主题下的财务设计变量值，未初始化 DOM 时回退为亮色值 */
+type FinanceChartPalette = {
+  up: string
+  upStrong: string
+  down: string
+  downStrong: string
+  flat: string
+  info: string
+  infoStrong: string
+  warning: string
+  warningStrong: string
+  warningGold: string
+  accent: string
+  accentStrong: string
+  ai: string
+  cyan: string
+  indigo: string
+  border: string
+  textMuted: string
+  textSecondary: string
+  surface: string
+}
+
+export type { FinanceChartPalette }
+
+/**
+ * 监听 html.dark 切换：Element Plus 暗色模式通过 class 切换，图表配置在 computed 中读取色板时自动重新计算。
+ */
+const darkThemeVersion = ref(0)
+let themeObserverAttached = false
+
+const ensureThemeObserver = () => {
+  if (themeObserverAttached || typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
+    return
+  }
+  themeObserverAttached = true
+  const observer = new MutationObserver(() => {
+    darkThemeVersion.value++
+  })
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+}
+
+/** 读取当前主题下的财务设计变量值，未初始化 DOM 时回退为亮色值；在 computed 中调用可响应明暗切换 */
 export const financeColor = (token: FinanceToken): string => {
+  ensureThemeObserver()
+  // 建立响应式依赖
+  void darkThemeVersion.value
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return TOKEN_FALLBACKS[token]
   }
@@ -47,8 +93,10 @@ export const financeColor = (token: FinanceToken): string => {
   return value || TOKEN_FALLBACKS[token]
 }
 
-/** 图表通用色板 */
-export const financeChartPalette = () => ({
+let cachedPaletteVersion = -1
+let cachedPalette: FinanceChartPalette | null = null
+
+const buildPalette = (): FinanceChartPalette => ({
   up: financeColor('up'),
   upStrong: financeColor('up-strong'),
   down: financeColor('down'),
@@ -70,4 +118,21 @@ export const financeChartPalette = () => ({
   surface: financeColor('surface')
 })
 
-export type FinanceChartPalette = ReturnType<typeof financeChartPalette>
+/**
+ * 图表通用色板：返回响应式代理，在 computed 中访问属性会在明暗切换后自动重新计算图表配置。
+ */
+export const financeChartPalette = (): FinanceChartPalette => {
+  ensureThemeObserver()
+  return new Proxy({} as FinanceChartPalette, {
+    get(_target, property: string) {
+      void darkThemeVersion.value
+      if (cachedPalette === null || cachedPaletteVersion !== darkThemeVersion.value) {
+        cachedPalette = buildPalette()
+        cachedPaletteVersion = darkThemeVersion.value
+      }
+      return cachedPalette[property as keyof FinanceChartPalette]
+    }
+  })
+}
+
+export const useFinanceChartPalette = financeChartPalette

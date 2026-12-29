@@ -1,3 +1,4 @@
+export { default as FinanceAnimatedNumber } from './FinanceAnimatedNumber.vue'
 export { default as FinanceChartCard } from './FinanceChartCard.vue'
 export { default as FinanceEmptyState } from './FinanceEmptyState.vue'
 export { default as FinanceMetricCard } from './FinanceMetricCard.vue'

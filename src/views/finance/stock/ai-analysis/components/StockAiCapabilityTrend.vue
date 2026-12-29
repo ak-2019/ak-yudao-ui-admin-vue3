@@ -191,13 +191,15 @@ const emptyTrend = (): StockAiCapabilityTrendVO => ({
   positiveBehaviors: []
 })
 const palette = financeChartPalette()
-const dimensions: Array<{ key: StockAiCapabilityDimension; label: string; color: string }> = [
-  { key: 'STOCK_SELECTION', label: '选股', color: palette.accent },
-  { key: 'ENTRY', label: '入场', color: palette.info },
-  { key: 'EXIT', label: '退出', color: palette.warningStrong },
-  { key: 'POSITION', label: '仓位', color: palette.ai },
-  { key: 'DISCIPLINE', label: '纪律', color: palette.upStrong }
-]
+const dimensions = computed<Array<{ key: StockAiCapabilityDimension; label: string; color: string }>>(
+  () => [
+    { key: 'STOCK_SELECTION', label: '选股', color: palette.accent },
+    { key: 'ENTRY', label: '入场', color: palette.info },
+    { key: 'EXIT', label: '退出', color: palette.warningStrong },
+    { key: 'POSITION', label: '仓位', color: palette.ai },
+    { key: 'DISCIPLINE', label: '纪律', color: palette.upStrong }
+  ]
+)
 
 const loading = ref(false)
 const trend = ref<StockAiCapabilityTrendVO>(emptyTrend())
@@ -205,7 +207,7 @@ const latest = computed(() => trend.value.points.at(-1))
 
 const chartOptions = computed<EChartsOption>(() => ({
   tooltip: { trigger: 'axis' },
-  legend: { data: dimensions.map((item) => item.label), top: 4 },
+  legend: { data: dimensions.value.map((item) => item.label), top: 4 },
   grid: { left: 40, right: 26, top: 48, bottom: 42, containLabel: true },
   xAxis: {
     type: 'category',
@@ -221,7 +223,7 @@ const chartOptions = computed<EChartsOption>(() => ({
     axisLabel: { formatter: '{value}' },
     splitLine: { lineStyle: { color: financeColor('border') } }
   },
-  series: dimensions.map((dimension) => ({
+  series: dimensions.value.map((dimension) => ({
     id: dimension.key,
     name: dimension.label,
     type: 'line',
