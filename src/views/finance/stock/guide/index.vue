@@ -420,6 +420,7 @@
 <script setup lang="ts">
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
 import StockPageHeader from '../components/StockPageHeader.vue'
+import { useStoredState } from '../utils/storage'
 
 defineOptions({ name: 'FinanceStockGuide' })
 
@@ -463,7 +464,14 @@ interface StatisticsDefinition {
 }
 
 const router = useRouter()
-const activeTab = ref('stock')
+type GuideTab = 'stock' | 'statistics' | 'position' | 'trade-record' | 'ai-review'
+const guideTabValidator = (value: unknown): value is GuideTab =>
+  value === 'stock' ||
+  value === 'statistics' ||
+  value === 'position' ||
+  value === 'trade-record' ||
+  value === 'ai-review'
+const activeTab = useStoredState<GuideTab>('guide:active-tab', 'stock', guideTabValidator)
 
 const goTo = (path: string) => router.push(path)
 

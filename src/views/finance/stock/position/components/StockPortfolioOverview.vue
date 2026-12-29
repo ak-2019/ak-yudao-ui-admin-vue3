@@ -11,9 +11,9 @@
           >
         </p>
       </div>
-      <el-tag v-if="summary.missingValuationCount" type="warning" effect="plain">
+      <FinanceStatusBadge v-if="summary.missingValuationCount" tone="warning" dot>
         {{ summary.missingValuationCount }} 只缺少估值
-      </el-tag>
+      </FinanceStatusBadge>
     </div>
 
     <div class="portfolio-actions">
@@ -103,6 +103,7 @@
 </template>
 
 <script setup lang="ts">
+import { FinanceStatusBadge } from '@/views/finance/stock/components/ui'
 import {
   changeClass as changeClassValue,
   formatDateTime as formatDateTimeValue,

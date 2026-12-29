@@ -575,6 +575,7 @@
 <script setup lang="ts">
 import dayjs from 'dayjs'
 import { changeClass, formatDateTime, formatPercent, formatPrice } from './utils/format'
+import { useStoredState } from './utils/storage'
 import Sortable from 'sortablejs'
 import { checkPermi } from '@/utils/permission'
 import { financeDateRangeShortcuts } from '@/views/finance/utils/dateShortcuts'
@@ -685,7 +686,7 @@ const trackingDateRange = ref<[string, string] | null>(null)
 const selectedTracks = ref<StockTrackRow[]>([])
 const groupViewMode = ref<GroupViewMode>('stocks')
 const stockScopeFilter = ref<StockScopeFilter>('ALL')
-const filterExpanded = ref(false)
+const filterExpanded = useStoredState('selection:filter-expanded', false, (value): value is boolean => typeof value === 'boolean')
 const searchOptions = ref<StockSearchOption[]>([])
 const stockSearchHint = ref('')
 const detailRef = ref<InstanceType<typeof StockDetailDrawer>>()

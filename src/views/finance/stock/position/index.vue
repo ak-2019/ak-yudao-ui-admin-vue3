@@ -894,6 +894,7 @@ import {
   formatPrice as formatPriceValue,
   formatQuantity as formatQuantityValue
 } from '@/views/finance/stock/utils/format'
+import { useStoredState } from '../utils/storage'
 import { Search } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { FinanceMarket, MarketDataStatus, StockApi, StockTrackVO } from '@/api/finance/stock'
@@ -996,8 +997,18 @@ const submitLoading = ref(false)
 const assetSubmitLoading = ref(false)
 const assetSnapshotSaving = ref(false)
 const assetSnapshotLoading = ref(false)
-const activeTab = ref<ActiveTab>('positions')
-const positionView = ref<PositionView>('overview')
+const activeTab = useStoredState<ActiveTab>(
+  'position:active-tab',
+  'positions',
+  (value): value is ActiveTab =>
+    value === 'positions' || value === 'closed' || value === 'trades'
+)
+const positionView = useStoredState<PositionView>(
+  'position:view',
+  'overview',
+  (value): value is PositionView =>
+    value === 'overview' || value === 'performance' || value === 'all'
+)
 const positionKeyword = ref('')
 const closedKeyword = ref('')
 const closedDateRange = ref<[string, string] | null>(null)

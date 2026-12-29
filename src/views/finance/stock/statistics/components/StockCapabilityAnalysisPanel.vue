@@ -292,13 +292,15 @@
               <el-table-column label="操作" width="74" align="center" fixed="right">
                 <template #default="{ row }">
                   <el-tooltip content="查看分组逐股明细" placement="top">
-                    <el-button
-                      link
-                      type="primary"
-                      @click="openDetail(`${row.groupName} 分组`, row.trackIds)"
-                    >
-                      <Icon icon="ep:view" />
-                    </el-button>
+            <el-button
+              link
+              type="primary"
+              aria-label="查看分组明细"
+              title="查看分组明细"
+              @click="openDetail(`${row.groupName} 分组`, row.trackIds)"
+            >
+              <Icon icon="ep:view" />
+            </el-button>
                   </el-tooltip>
                 </template>
               </el-table-column>

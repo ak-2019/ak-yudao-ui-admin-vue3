@@ -17,7 +17,13 @@
             {{ range.label }}
           </el-button>
         </el-button-group>
-        <el-button size="small" :loading="loading" @click="loadRange(activeRange)">
+        <el-button
+          size="small"
+          :loading="loading"
+          aria-label="刷新资产快照"
+          title="刷新资产快照"
+          @click="loadRange(activeRange)"
+        >
           <Icon icon="ep:refresh" />
         </el-button>
       </div>

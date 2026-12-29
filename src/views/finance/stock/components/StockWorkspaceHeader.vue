@@ -9,9 +9,9 @@
       <div class="workspace-context">
         <span>{{ stockCount }} 只个股</span>
         <span>{{ activeTrackingCount }} 只持续跟踪</span>
-        <span v-if="quoteIssueCount > 0" class="workspace-context--warning">
+        <FinanceStatusBadge v-if="quoteIssueCount > 0" tone="warning" size="sm" dot>
           {{ quoteIssueCount }} 只行情异常
-        </span>
+        </FinanceStatusBadge>
       </div>
     </div>
     <div class="workspace-heading__actions">
@@ -107,6 +107,8 @@
 </template>
 
 <script setup lang="ts">
+import { FinanceStatusBadge } from '@/views/finance/stock/components/ui'
+
 interface StockSearchOption {
   key: string
   source: 'local' | 'market'
@@ -203,8 +205,14 @@ const emit = defineEmits<{
   content: '/';
 }
 
-.workspace-context .workspace-context--warning {
-  color: var(--finance-warning-text);
+.workspace-context .finance-badge {
+  margin-left: 2px;
+}
+
+.workspace-context .finance-badge::before {
+  display: none;
+  margin: 0;
+  content: none;
 }
 
 .stock-add-bar {
