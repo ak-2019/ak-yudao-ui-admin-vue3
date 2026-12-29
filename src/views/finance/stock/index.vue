@@ -2031,11 +2031,11 @@ onBeforeUnmount(() => {
 }
 
 .change-pill.price-up {
-  background: rgb(207 46 46 / 9%);
+  background: var(--finance-up-bg);
 }
 
 .change-pill.price-down {
-  background: rgb(22 132 91 / 10%);
+  background: var(--finance-down-bg);
 }
 
 .change-pill.price-flat {
@@ -2141,20 +2141,20 @@ onBeforeUnmount(() => {
 }
 
 .stock-table :deep(.stock-row--quote-issue > td.el-table__cell) {
-  background: #fff8ec !important;
+  background: var(--finance-warning-soft) !important;
 }
 
 .stock-table :deep(.stock-row--untracked > td.el-table__cell) {
-  background: #fafbfc !important;
+  background: var(--finance-surface-muted) !important;
 }
 
 .price-up {
-  color: #cf2e2e;
+  color: var(--finance-up);
   font-variant-numeric: tabular-nums;
 }
 
 .price-down {
-  color: #16845b;
+  color: var(--finance-down);
   font-variant-numeric: tabular-nums;
 }
 

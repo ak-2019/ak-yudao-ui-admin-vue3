@@ -239,7 +239,7 @@ const changeClass = (value?: number | null) => {
 }
 
 .summary-metric--cash {
-  box-shadow: inset 0 3px #2c8c73;
+  box-shadow: inset 0 3px var(--finance-down);
 }
 
 .summary-metric > span,
@@ -268,11 +268,11 @@ const changeClass = (value?: number | null) => {
 }
 
 .profit-up {
-  color: #d94848;
+  color: var(--finance-up);
 }
 
 .profit-down {
-  color: #22936d;
+  color: var(--finance-down);
 }
 
 .profit-flat {

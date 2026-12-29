@@ -9,6 +9,9 @@
 import type { EChartsOption } from 'echarts'
 import type { StockShareholderCountVO } from '@/api/finance/stock'
 import { Echart } from '@/components/echart'
+import { financeChartPalette } from '@/views/finance/stock/theme'
+
+const palette = financeChartPalette()
 
 defineOptions({ name: 'ShareholderCountChart' })
 
@@ -38,7 +41,7 @@ const chartOptions = computed<EChartsOption>(() => ({
     enabled: true,
     decal: { show: true }
   },
-  color: ['#2563eb'],
+  color: [palette.info],
   grid: {
     left: 18,
     right: 24,

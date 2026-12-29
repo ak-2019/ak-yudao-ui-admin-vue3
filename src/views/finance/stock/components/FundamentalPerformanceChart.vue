@@ -9,6 +9,9 @@
 import type { EChartsOption } from 'echarts'
 import type { StockPerformanceVO } from '@/api/finance/stock'
 import { Echart } from '@/components/echart'
+import { financeChartPalette } from '@/views/finance/stock/theme'
+
+const palette = financeChartPalette()
 
 defineOptions({ name: 'FundamentalPerformanceChart' })
 
@@ -51,7 +54,14 @@ const chartOptions = computed<EChartsOption>(() => ({
     enabled: true,
     decal: { show: true }
   },
-  color: ['#2563eb', '#16845b', '#d97706', '#7c3aed', '#cf2e2e', '#64748b'],
+  color: [
+    palette.info,
+    palette.down,
+    palette.warning,
+    palette.ai,
+    palette.up,
+    palette.textSecondary
+  ],
   grid: {
     left: 18,
     right: 22,

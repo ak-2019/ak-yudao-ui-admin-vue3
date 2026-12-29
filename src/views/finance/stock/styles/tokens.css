@@ -1,0 +1,84 @@
+/* 财务/股票定制模块设计变量：金额涨跌、状态语义与图表色板 */
+:root {
+  /* 涨跌 / 盈亏（A 股红涨绿跌） */
+  --finance-up: #cf2e2e;
+  --finance-up-strong: #b42318;
+  --finance-up-soft: #fee2e2;
+  --finance-up-bg: rgb(207 46 46 / 9%);
+  --finance-down: #16845b;
+  --finance-down-strong: #166534;
+  --finance-down-soft: #dcfce7;
+  --finance-down-bg: rgb(22 132 91 / 10%);
+  --finance-flat: #8b96a5;
+
+  /* 信息 / 主色蓝 */
+  --finance-info: #2563eb;
+  --finance-info-strong: #1d4ed8;
+  --finance-info-soft: #dbeafe;
+
+  /* 警告 */
+  --finance-warning: #d97706;
+  --finance-warning-strong: #b45309;
+  --finance-warning-text: #a65f00;
+  --finance-warning-soft: #fff8ec;
+  --finance-warning-gold: #b7791f;
+
+  /* 分析结果 / 强调局（青绿） */
+  --finance-accent: #0b8f87;
+  --finance-accent-strong: #075f5a;
+  --finance-accent-text: #047a74;
+  --finance-accent-soft: #e8f7f5;
+  --finance-accent-softer: #f0faf8;
+  --finance-accent-border: #b8e4df;
+
+  /* AI 与图表辅助色 */
+  --finance-ai: #7c3aed;
+  --finance-chart-cyan: #0891b2;
+  --finance-chart-indigo: #111827;
+
+  /* 中性 */
+  --finance-border: #e5e7eb;
+  --finance-text-muted: #8b96a5;
+  --finance-text-secondary: #64748b;
+  --finance-surface: #fff;
+  --finance-surface-muted: #fafbfc;
+}
+
+.dark {
+  --finance-up: #f56c6c;
+  --finance-up-strong: #fca5a5;
+  --finance-up-soft: rgb(207 46 46 / 24%);
+  --finance-up-bg: rgb(207 46 46 / 16%);
+  --finance-down: #34c38f;
+  --finance-down-strong: #86efac;
+  --finance-down-soft: rgb(22 132 91 / 24%);
+  --finance-down-bg: rgb(22 132 91 / 16%);
+  --finance-flat: #94a3b8;
+
+  --finance-info: #60a5fa;
+  --finance-info-strong: #93c5fd;
+  --finance-info-soft: rgb(37 99 235 / 24%);
+
+  --finance-warning: #fbbf24;
+  --finance-warning-strong: #fcd34d;
+  --finance-warning-text: #fbbf24;
+  --finance-warning-soft: rgb(217 119 6 / 18%);
+  --finance-warning-gold: #e0a84a;
+
+  --finance-accent: #2dd4bf;
+  --finance-accent-strong: #99f6e4;
+  --finance-accent-text: #5eead4;
+  --finance-accent-soft: rgb(11 143 135 / 20%);
+  --finance-accent-softer: rgb(11 143 135 / 12%);
+  --finance-accent-border: rgb(11 143 135 / 40%);
+
+  --finance-ai: #a78bfa;
+  --finance-chart-cyan: #38bdf8;
+  --finance-chart-indigo: #e5e7eb;
+
+  --finance-border: #374151;
+  --finance-text-muted: #94a3b8;
+  --finance-text-secondary: #9ca3af;
+  --finance-surface: #1d1e1f;
+  --finance-surface-muted: #25272a;
+}

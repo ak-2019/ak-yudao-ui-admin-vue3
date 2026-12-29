@@ -520,9 +520,9 @@ defineExpose({ open })
   width: 38px;
   height: 38px;
   font-size: 20px;
-  color: #047a74;
-  background: #e8f7f5;
-  border: 1px solid #b8e4df;
+  color: var(--finance-accent-text);
+  background: var(--finance-accent-soft);
+  border: 1px solid var(--finance-accent-border);
   border-radius: 6px;
   flex: 0 0 38px;
   place-items: center;
@@ -567,7 +567,7 @@ defineExpose({ open })
   margin: 14px 22px 0;
   background: var(--el-fill-color-extra-light);
   border: 1px solid var(--el-border-color);
-  border-left: 4px solid #7b8794;
+  border-left: 4px solid var(--finance-flat);
   border-radius: 6px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -575,8 +575,8 @@ defineExpose({ open })
 }
 
 .run-status--active {
-  background: #f0faf8;
-  border-left-color: #0b8f87;
+  background: var(--finance-accent-softer);
+  border-left-color: var(--finance-accent);
 }
 
 .run-status--success {
@@ -596,7 +596,7 @@ defineExpose({ open })
   width: 34px;
   height: 34px;
   font-size: 20px;
-  color: #0b8f87;
+  color: var(--finance-accent);
   place-items: center;
 }
 
@@ -655,7 +655,7 @@ defineExpose({ open })
 .analysis-empty :deep(.el-icon),
 .analysis-empty > :first-child {
   font-size: 34px;
-  color: #0b8f87;
+  color: var(--finance-accent);
 }
 
 .user-message {
@@ -668,9 +668,9 @@ defineExpose({ open })
   max-width: 78%;
   padding: 9px 12px;
   line-height: 1.55;
-  color: #075f5a;
-  background: #e8f7f5;
-  border: 1px solid #b8e4df;
+  color: var(--finance-accent-strong);
+  background: var(--finance-accent-soft);
+  border: 1px solid var(--finance-accent-border);
   border-radius: 6px 6px 2px;
 }
 
@@ -699,7 +699,7 @@ defineExpose({ open })
 .waiting-dots i {
   width: 6px;
   height: 6px;
-  background: #0b8f87;
+  background: var(--finance-accent);
   border-radius: 50%;
   animation: dot-bounce 1.2s infinite ease-in-out;
 }

@@ -170,6 +170,7 @@
 import type { EChartsOption } from 'echarts'
 import type { ECElementEvent } from 'echarts/core'
 import { Echart } from '@/components/echart'
+import { financeChartPalette, financeColor } from '@/views/finance/stock/theme'
 import {
   StockAiAnalysisApi,
   type StockAiBehaviorPatternVO,
@@ -188,12 +189,13 @@ const emptyTrend = (): StockAiCapabilityTrendVO => ({
   repeatedErrors: [],
   positiveBehaviors: []
 })
+const palette = financeChartPalette()
 const dimensions: Array<{ key: StockAiCapabilityDimension; label: string; color: string }> = [
-  { key: 'STOCK_SELECTION', label: '选股', color: '#287f71' },
-  { key: 'ENTRY', label: '入场', color: '#2563eb' },
-  { key: 'EXIT', label: '退出', color: '#b45309' },
-  { key: 'POSITION', label: '仓位', color: '#7c3aed' },
-  { key: 'DISCIPLINE', label: '纪律', color: '#be123c' }
+  { key: 'STOCK_SELECTION', label: '选股', color: palette.accent },
+  { key: 'ENTRY', label: '入场', color: palette.info },
+  { key: 'EXIT', label: '退出', color: palette.warningStrong },
+  { key: 'POSITION', label: '仓位', color: palette.ai },
+  { key: 'DISCIPLINE', label: '纪律', color: palette.upStrong }
 ]
 
 const loading = ref(false)
@@ -216,7 +218,7 @@ const chartOptions = computed<EChartsOption>(() => ({
     max: 100,
     splitNumber: 5,
     axisLabel: { formatter: '{value}' },
-    splitLine: { lineStyle: { color: '#e5e7eb' } }
+    splitLine: { lineStyle: { color: financeColor('border') } }
   },
   series: dimensions.map((dimension) => ({
     id: dimension.key,

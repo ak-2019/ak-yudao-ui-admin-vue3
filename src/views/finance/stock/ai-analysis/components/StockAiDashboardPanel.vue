@@ -772,6 +772,7 @@ import type {
   StockTradeEpisodeStatus
 } from '@/api/finance/stock/ai-analysis'
 import { Echart } from '@/components/echart'
+import { financeColor } from '@/views/finance/stock/theme'
 
 defineOptions({ name: 'FinanceStockAiDashboardPanel' })
 
@@ -1030,7 +1031,7 @@ const reconciliationTagType = computed(() =>
 
 const decisionQualityOptions = computed<EChartsOption>(() => ({
   animation: false,
-  color: ['#2563eb'],
+  color: [financeColor('info')],
   grid: { left: 18, right: 20, top: 16, bottom: 30, containLabel: true },
   tooltip: { trigger: 'axis' },
   xAxis: {
@@ -1058,7 +1059,7 @@ const attributionOptions = computed<EChartsOption>(() => ({
       barMaxWidth: 24,
       data: attributionItems.value.map((item) => ({
         value: item.amount,
-        itemStyle: { color: Number(item.amount || 0) >= 0 ? '#cf2e2e' : '#16845b' }
+        itemStyle: { color: Number(item.amount || 0) >= 0 ? financeColor('up') : financeColor('down') }
       }))
     }
   ]

@@ -1324,12 +1324,12 @@ defineExpose({ open, loadDailyPrices, refreshDailyData })
 
 .price-up,
 .loss-value {
-  color: #cf2e2e;
+  color: var(--finance-up);
   font-variant-numeric: tabular-nums;
 }
 
 .price-down {
-  color: #16845b;
+  color: var(--finance-down);
   font-variant-numeric: tabular-nums;
 }
 

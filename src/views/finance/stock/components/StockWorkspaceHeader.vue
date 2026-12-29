@@ -189,7 +189,7 @@ const emit = defineEmits<{
 }
 
 .workspace-context .workspace-context--warning {
-  color: #a65f00;
+  color: var(--finance-warning-text);
 }
 
 .stock-add-bar {

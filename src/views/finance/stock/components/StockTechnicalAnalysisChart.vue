@@ -24,6 +24,7 @@ import type { EChartsOption } from 'echarts'
 import { macd, stochastic } from 'technicalindicators'
 import type { StockDailyPriceVO } from '@/api/finance/stock'
 import { Echart } from '@/components/echart'
+import { financeChartPalette } from '@/views/finance/stock/theme'
 
 defineOptions({ name: 'StockTechnicalAnalysisChart' })
 
@@ -72,14 +73,15 @@ const timeframeOptions = [
 ]
 const maPeriods: MaPeriod[] = [5, 10, 15, 20, 30, 60, 250]
 const selectedMaPeriods = ref<MaPeriod[]>([5, 10, 20, 60])
+const palette = financeChartPalette()
 const maColors: Record<MaPeriod, string> = {
-  5: '#d97706',
-  10: '#2563eb',
-  15: '#7c3aed',
-  20: '#0891b2',
-  30: '#b45309',
-  60: '#64748b',
-  250: '#111827'
+  5: palette.warning,
+  10: palette.info,
+  15: palette.ai,
+  20: palette.cyan,
+  30: palette.warningStrong,
+  60: palette.textSecondary,
+  250: palette.indigo
 }
 
 const sortedDailyData = computed<ChartBar[]>(() =>
@@ -285,12 +287,12 @@ const chartOptions = computed<EChartsOption>(() => {
         name: signal.tradeDate,
         value: [signal.tradeDate, signal.value]
       })),
-    itemStyle: { color: signalType === 'GOLDEN' ? '#cf2e2e' : '#16845b' },
+    itemStyle: { color: signalType === 'GOLDEN' ? palette.up : palette.down },
     label: {
       show: true,
       formatter: signalType === 'GOLDEN' ? '金' : '死',
       position: signalType === 'GOLDEN' ? ('top' as const) : ('bottom' as const),
-      color: signalType === 'GOLDEN' ? '#cf2e2e' : '#16845b',
+      color: signalType === 'GOLDEN' ? palette.up : palette.down,
       fontSize: 10,
       fontWeight: 600
     },
@@ -382,10 +384,10 @@ const chartOptions = computed<EChartsOption>(() => {
           item.highPrice
         ]),
         itemStyle: {
-          color: '#cf2e2e',
-          color0: '#16845b',
-          borderColor: '#cf2e2e',
-          borderColor0: '#16845b'
+          color: palette.up,
+          color0: palette.down,
+          borderColor: palette.up,
+          borderColor0: palette.down
         }
       },
       ...maSeries,
@@ -400,7 +402,7 @@ const chartOptions = computed<EChartsOption>(() => {
             ? null
             : {
                 value: item.volume,
-                itemStyle: { color: item.closePrice >= item.openPrice ? '#cf2e2e' : '#16845b' }
+                itemStyle: { color: item.closePrice >= item.openPrice ? palette.up : palette.down }
               }
         ),
         tooltip: { valueFormatter: formatVolumeValue }
@@ -416,7 +418,7 @@ const chartOptions = computed<EChartsOption>(() => {
             ? null
             : {
                 value,
-                itemStyle: { color: value >= 0 ? '#cf2e2e' : '#16845b' }
+                itemStyle: { color: value >= 0 ? palette.up : palette.down }
               }
         ),
         tooltip: { valueFormatter: formatIndicatorValue }

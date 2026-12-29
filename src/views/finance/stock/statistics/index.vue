@@ -608,8 +608,10 @@ import {
 } from '@/api/finance/stock'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
 import StockAccountSnapshotPanel from './components/StockAccountSnapshotPanel.vue'
+import { financeChartPalette } from '@/views/finance/stock/theme'
 
 defineOptions({ name: 'FinanceStockStatistics' })
+const chartPalette = financeChartPalette()
 
 type DateRange = [string, string]
 type SortOrder = 'ascending' | 'descending' | null
@@ -879,7 +881,7 @@ const shortTermChartOptions = computed<EChartsOption>(() => ({
     min: 0,
     max: 100,
     axisLabel: { formatter: '{value}%' },
-    splitLine: { lineStyle: { color: '#e5e7eb' } }
+    splitLine: { lineStyle: { color: chartPalette.border } }
   },
   series: [
     {
@@ -891,8 +893,8 @@ const shortTermChartOptions = computed<EChartsOption>(() => ({
       symbolSize: 7,
       cursor: 'pointer',
       connectNulls: false,
-      lineStyle: { width: 2, color: '#2563eb' },
-      itemStyle: { color: '#2563eb' },
+      lineStyle: { width: 2, color: chartPalette.info },
+      itemStyle: { color: chartPalette.info },
       data: trend.value.map((item) => item.dailyWinRate)
     },
     {
@@ -904,8 +906,8 @@ const shortTermChartOptions = computed<EChartsOption>(() => ({
       symbolSize: 6,
       cursor: 'pointer',
       connectNulls: false,
-      lineStyle: { width: 2, color: '#b7791f' },
-      itemStyle: { color: '#b7791f' },
+      lineStyle: { width: 2, color: chartPalette.warningGold },
+      itemStyle: { color: chartPalette.warningGold },
       data: trend.value.map(
         (item) => calculateRollingMetric(allTrend.value, item.snapshotDate, 5).winRate
       )
@@ -919,8 +921,8 @@ const shortTermChartOptions = computed<EChartsOption>(() => ({
       symbolSize: 6,
       cursor: 'pointer',
       connectNulls: false,
-      lineStyle: { width: 2, color: '#16845b' },
-      itemStyle: { color: '#16845b' },
+      lineStyle: { width: 2, color: chartPalette.down },
+      itemStyle: { color: chartPalette.down },
       data: trend.value.map(
         (item) => calculateRollingMetric(allTrend.value, item.snapshotDate, 20).winRate
       )
@@ -944,7 +946,7 @@ const longTermChartOptions = computed<EChartsOption>(() => ({
       min: 0,
       max: 100,
       axisLabel: { formatter: '{value}%' },
-      splitLine: { lineStyle: { color: '#e5e7eb' } }
+      splitLine: { lineStyle: { color: chartPalette.border } }
     },
     {
       type: 'value',
@@ -961,7 +963,7 @@ const longTermChartOptions = computed<EChartsOption>(() => ({
       yAxisIndex: 1,
       barMaxWidth: 22,
       cursor: 'pointer',
-      itemStyle: { color: '#8b96a5', opacity: 0.55 },
+      itemStyle: { color: chartPalette.flat, opacity: 0.55 },
       tooltip: { valueFormatter: (value) => `${value ?? '--'} 支` },
       data: trend.value.map((item) => item.sampleCount)
     },
@@ -975,8 +977,8 @@ const longTermChartOptions = computed<EChartsOption>(() => ({
       symbolSize: 7,
       cursor: 'pointer',
       connectNulls: false,
-      lineStyle: { width: 2, color: '#cf2e2e' },
-      itemStyle: { color: '#cf2e2e' },
+      lineStyle: { width: 2, color: chartPalette.up },
+      itemStyle: { color: chartPalette.up },
       tooltip: { valueFormatter: percentTooltipFormatter },
       data: trend.value.map((item) => item.winRate)
     }
@@ -999,7 +1001,7 @@ const compositionChartOptions = computed<EChartsOption>(() => ({
     type: 'value',
     name: '股票数',
     minInterval: 1,
-    splitLine: { lineStyle: { color: '#e5e7eb' } }
+    splitLine: { lineStyle: { color: chartPalette.border } }
   },
   series: [
     {
@@ -1008,7 +1010,7 @@ const compositionChartOptions = computed<EChartsOption>(() => ({
       type: 'bar',
       stack: 'daily-result',
       cursor: 'pointer',
-      itemStyle: { color: '#cf2e2e' },
+      itemStyle: { color: chartPalette.up },
       data: trend.value.map((item) => item.dailyWinCount)
     },
     {
@@ -1017,7 +1019,7 @@ const compositionChartOptions = computed<EChartsOption>(() => ({
       type: 'bar',
       stack: 'daily-result',
       cursor: 'pointer',
-      itemStyle: { color: '#16845b' },
+      itemStyle: { color: chartPalette.down },
       data: trend.value.map((item) => item.dailyLossCount)
     },
     {
@@ -1026,7 +1028,7 @@ const compositionChartOptions = computed<EChartsOption>(() => ({
       type: 'bar',
       stack: 'daily-result',
       cursor: 'pointer',
-      itemStyle: { color: '#8b96a5' },
+      itemStyle: { color: chartPalette.flat },
       data: trend.value.map((item) => item.dailyFlatCount)
     }
   ]
@@ -1484,11 +1486,11 @@ onMounted(loadTrend)
 }
 
 .metric-group--daily {
-  box-shadow: inset 3px 0 #2563eb;
+  box-shadow: inset 3px 0 var(--finance-info);
 }
 
 .metric-group--cumulative {
-  box-shadow: inset 3px 0 #cf2e2e;
+  box-shadow: inset 3px 0 var(--finance-up);
 }
 
 .metric-group__heading {
@@ -1673,12 +1675,12 @@ onMounted(loadTrend)
 }
 
 .price-up {
-  color: #cf2e2e;
+  color: var(--finance-up);
   font-variant-numeric: tabular-nums;
 }
 
 .price-down {
-  color: #16845b;
+  color: var(--finance-down);
   font-variant-numeric: tabular-nums;
 }
 

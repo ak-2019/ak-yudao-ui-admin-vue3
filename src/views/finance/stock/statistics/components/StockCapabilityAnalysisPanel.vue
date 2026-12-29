@@ -695,6 +695,7 @@
 import type { EChartsOption } from 'echarts'
 import type { ECElementEvent } from 'echarts/core'
 import { Search } from '@element-plus/icons-vue'
+import { financeChartPalette } from '@/views/finance/stock/theme'
 import {
   MarketDataResult,
   StockApi,
@@ -723,6 +724,7 @@ type DetailMode = 'CAPABILITY' | 'BENCHMARK'
 type BenchmarkOutcomeFilter = 'ALL' | 'OUTPERFORM' | 'LAG' | 'MISSING'
 
 const cohortHorizons = ['D0', 'D1', 'D3', 'D5', 'D10']
+const chartPalette = financeChartPalette()
 const analysis = ref<StockCapabilityAnalysisVO>()
 const localLoading = ref(false)
 const localError = ref('')
@@ -830,7 +832,7 @@ const distributionChartOptions = computed<EChartsOption>(() => ({
     type: 'value',
     name: '股票数',
     minInterval: 1,
-    splitLine: { lineStyle: { color: '#e5e7eb' } }
+    splitLine: { lineStyle: { color: chartPalette.border } }
   },
   series: [
     {
@@ -841,7 +843,7 @@ const distributionChartOptions = computed<EChartsOption>(() => ({
       data:
         analysis.value?.distribution.buckets.map((bucket, index) => ({
           value: bucket.count,
-          itemStyle: { color: ['#b42318', '#d97706', '#287f71', '#166534'][index] }
+          itemStyle: { color: [chartPalette.upStrong, chartPalette.warning, chartPalette.accent, chartPalette.downStrong][index] }
         })) ?? []
     }
   ]
@@ -1570,12 +1572,12 @@ defineExpose({ refresh: reload })
 }
 
 .price-up {
-  color: #b42318;
+  color: var(--finance-up-strong);
   font-variant-numeric: tabular-nums;
 }
 
 .price-down {
-  color: #16845b;
+  color: var(--finance-down);
   font-variant-numeric: tabular-nums;
 }
 

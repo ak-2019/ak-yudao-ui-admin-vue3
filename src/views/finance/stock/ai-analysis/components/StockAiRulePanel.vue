@@ -1328,7 +1328,7 @@ defineExpose({ reload: loadAll })
   height: 20px;
   margin-right: 5px;
   font-size: 11px;
-  color: #fff;
+  color: var(--el-color-white);
   background: var(--el-color-primary);
   border-radius: 50%;
   place-items: center;
@@ -1370,18 +1370,18 @@ defineExpose({ reload: loadAll })
 }
 
 .template-icon--prohibit {
-  color: #b42318;
-  background: #fee2e2;
+  color: var(--finance-up-strong);
+  background: var(--finance-up-soft);
 }
 
 .template-icon--improve {
-  color: #1d4ed8;
-  background: #dbeafe;
+  color: var(--finance-info-strong);
+  background: var(--finance-info-soft);
 }
 
 .template-icon--keep {
-  color: #166534;
-  background: #dcfce7;
+  color: var(--finance-down-strong);
+  background: var(--finance-down-soft);
 }
 
 .candidate-list {
@@ -1498,18 +1498,18 @@ defineExpose({ reload: loadAll })
 }
 
 .rule-type--keep {
-  color: #166534;
-  background: #dcfce7;
+  color: var(--finance-down-strong);
+  background: var(--finance-down-soft);
 }
 
 .rule-type--improve {
-  color: #1d4ed8;
-  background: #dbeafe;
+  color: var(--finance-info-strong);
+  background: var(--finance-info-soft);
 }
 
 .rule-type--prohibit {
-  color: #b42318;
-  background: #fee2e2;
+  color: var(--finance-up-strong);
+  background: var(--finance-up-soft);
 }
 
 .rule-copy,

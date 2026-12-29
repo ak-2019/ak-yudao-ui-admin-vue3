@@ -140,15 +140,15 @@ const formatPercent = (value?: number | null) =>
 }
 
 .distribution-bar__win {
-  background: #d94848;
+  background: var(--finance-up);
 }
 
 .distribution-bar__loss {
-  background: #22936d;
+  background: var(--finance-down);
 }
 
 .distribution-bar__flat {
-  background: #8c95a3;
+  background: var(--finance-flat);
 }
 
 .statistics-context-grid {
@@ -185,11 +185,11 @@ const formatPercent = (value?: number | null) =>
 }
 
 .price-up {
-  color: #d94848;
+  color: var(--finance-up);
 }
 
 .price-down {
-  color: #22936d;
+  color: var(--finance-down);
 }
 
 .price-flat {

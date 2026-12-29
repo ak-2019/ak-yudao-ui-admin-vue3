@@ -1815,13 +1815,13 @@ onMounted(loadData)
 
 .profit-up {
   font-weight: 600;
-  color: #c73535;
+  color: var(--finance-up);
   font-variant-numeric: tabular-nums;
 }
 
 .profit-down {
   font-weight: 600;
-  color: #17805d;
+  color: var(--finance-down);
   font-variant-numeric: tabular-nums;
 }
 
