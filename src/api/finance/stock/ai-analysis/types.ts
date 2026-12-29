@@ -1,5 +1,3 @@
-import request from '@/config/axios'
-
 export type StockAiAnalysisPeriod = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'CUSTOM'
 export type StockAiAnalysisScope = 'COMPREHENSIVE' | 'POSITION' | 'CLOSED_POSITION' | 'TRADE_RECORD'
 
@@ -163,11 +161,7 @@ export interface StockAiAnalysisEventVO {
 export type StockTradeEpisodeStatus = 'OPEN' | 'CLOSED' | 'INCOMPLETE' | 'INVALID'
 export type StockTradeSide = 'BUY' | 'SELL'
 export type StockDecisionDimension =
-  | 'STOCK_SELECTION'
-  | 'ENTRY'
-  | 'EXIT'
-  | 'POSITION'
-  | 'DISCIPLINE'
+  'STOCK_SELECTION' | 'ENTRY' | 'EXIT' | 'POSITION' | 'DISCIPLINE'
 export type StockDecisionScoreStatus = 'SCOREABLE' | 'LOW_SAMPLE' | 'NOT_SCORABLE'
 export type StockDecisionType = 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL'
 export type StockTradePlanCheckStatus = 'ADHERED' | 'VIOLATED' | 'NOT_JUDGABLE'
@@ -445,11 +439,7 @@ export interface StockAiAnalysisHistoryVO {
 }
 
 export type StockAiCapabilityDimension =
-  | 'STOCK_SELECTION'
-  | 'ENTRY'
-  | 'EXIT'
-  | 'POSITION'
-  | 'DISCIPLINE'
+  'STOCK_SELECTION' | 'ENTRY' | 'EXIT' | 'POSITION' | 'DISCIPLINE'
 
 export interface StockAiCapabilityTrendPointVO {
   conversationId: number
@@ -480,47 +470,4 @@ export interface StockAiCapabilityTrendVO {
   points: StockAiCapabilityTrendPointVO[]
   repeatedErrors: StockAiBehaviorPatternVO[]
   positiveBehaviors: StockAiBehaviorPatternVO[]
-}
-
-export const StockAiAnalysisApi = {
-  getConfigStatus: () =>
-    request.get<StockAiAnalysisConfigStatusVO>({
-      url: '/finance/stock-ai-analysis/config-status'
-    }),
-
-  analyzeDashboard: (data: StockAiAnalysisSessionCreateReqVO) =>
-    request.post<StockSystemAnalysisVO>({
-      url: '/finance/stock-ai-analysis/dashboard',
-      data,
-      timeout: 120_000
-    }),
-
-  createSession: (data: StockAiAnalysisSessionCreateReqVO) =>
-    request.post<StockAiAnalysisSessionVO>({
-      url: '/finance/stock-ai-analysis/session',
-      data,
-      timeout: 120_000
-    }),
-
-  createSingleStockSession: (data: StockAiSingleAnalysisSessionCreateReqVO) =>
-    request.post<StockAiSingleAnalysisSessionVO>({
-      url: '/finance/stock-ai-analysis/single-session',
-      data,
-      timeout: 120_000
-    }),
-
-  getHistory: () =>
-    request.get<StockAiAnalysisHistoryVO[]>({
-      url: '/finance/stock-ai-analysis/history'
-    }),
-
-  getCapabilityTrend: () =>
-    request.get<StockAiCapabilityTrendVO>({
-      url: '/finance/stock-ai-analysis/capability-trend'
-    }),
-
-  getSession: (conversationId: number) =>
-    request.get<StockAiAnalysisSessionVO>({
-      url: `/finance/stock-ai-analysis/session/${conversationId}`
-    })
 }

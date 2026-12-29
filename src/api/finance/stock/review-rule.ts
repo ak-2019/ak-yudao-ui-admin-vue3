@@ -4,10 +4,7 @@ export type StockReviewRuleType = 'KEEP' | 'IMPROVE' | 'PROHIBIT'
 export type StockReviewRuleStatus = 'DRAFT' | 'ENABLED' | 'DISABLED' | 'ARCHIVED'
 export type StockReviewRulePeriod = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'CUSTOM'
 export type StockReviewRuleExecutionStatus =
-  | 'NOT_TRIGGERED'
-  | 'NOT_JUDGABLE'
-  | 'ADHERED'
-  | 'VIOLATED'
+  'NOT_TRIGGERED' | 'NOT_JUDGABLE' | 'ADHERED' | 'VIOLATED'
 
 export interface StockReviewRuleVO {
   id: number

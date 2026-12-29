@@ -1,3 +1,5 @@
+// 兼容层：仅供股票 AI 复盘定制页使用，对接旧版 yudao-module-ai 的 /ai/chat/* 接口。
+// 上游已移除旧 AI 模块及该前端 API 模块，请勿在新功能中引用；升级时需确认旧接口仍保留。
 import request from '@/config/axios'
 
 // AI 聊天对话 VO
