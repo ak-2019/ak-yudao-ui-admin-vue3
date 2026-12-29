@@ -82,6 +82,38 @@ export interface StockReviewRuleExecutionVO {
   updateTime: string
 }
 
+export interface StockReviewRuleEffectivenessPointVO {
+  id: number
+  periodType: StockReviewRulePeriod
+  beginDate: string
+  endDate: string
+  effectiveStatus: StockReviewRuleExecutionStatus
+  adheredCount: number
+  violatedCount: number
+  adherenceRate: number | null
+  profitLossImpact: number | null
+}
+
+export interface StockReviewRuleEffectivenessVO {
+  ruleId: number
+  ruleName: string
+  ruleType: StockReviewRuleType
+  status: StockReviewRuleStatus
+  executionCount: number
+  judgeableCount: number
+  adheredCount: number
+  violatedCount: number
+  notJudgableCount: number
+  adherenceRate: number | null
+  adherenceDelta: number | null
+  averageProfitLossImpact: number | null
+  averageExcessReturnImpact: number | null
+  points: StockReviewRuleEffectivenessPointVO[]
+  suggestion: string
+  suggestionLabel: string
+  reason: string
+}
+
 export interface StockReviewRuleExecutionQuery {
   ruleId?: number
   periodType?: StockReviewRulePeriod
@@ -128,5 +160,10 @@ export const StockReviewRuleApi = {
     request.put<StockReviewRuleExecutionVO>({
       url: '/finance/stock-review-rule/execution/correct',
       data
+    }),
+
+  getRuleEffectiveness: () =>
+    request.get<StockReviewRuleEffectivenessVO[]>({
+      url: '/finance/stock-review-rule/effectiveness'
     })
 }

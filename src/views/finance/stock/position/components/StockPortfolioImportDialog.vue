@@ -62,9 +62,17 @@
     </template>
 
     <template v-else>
+      <el-alert
+        v-if="isPreview"
+        class="preview-alert"
+        title="当前为预览结果，尚未写入任何数据；确认无误后点击“确认导入”"
+        type="info"
+        :closable="false"
+        show-icon
+      />
       <div class="result-heading">
         <div>
-          <strong>导入完成</strong>
+          <strong>{{ isPreview ? '预览结果（未写入）' : '导入完成' }}</strong>
           <span>{{ formatDateTime(result.importedAt) }}</span>
         </div>
         <el-tag :type="result.errors.length ? 'warning' : 'success'" effect="plain">
@@ -88,6 +96,12 @@
 
       <el-collapse v-if="result.errors.length" class="error-collapse">
         <el-collapse-item :title="`查看失败明细（${result.errors.length}）`" name="errors">
+          <div class="error-actions">
+            <el-button size="small" @click="downloadErrors">
+              <Icon icon="ep:download" class="mr-5px" />
+              下载错误明细
+            </el-button>
+          </div>
           <ol class="error-list">
             <li v-for="error in result.errors" :key="error">{{ error }}</li>
           </ol>
@@ -97,12 +111,21 @@
 
     <template #footer>
       <template v-if="result">
-        <el-button @click="reset">继续导入</el-button>
-        <el-button type="primary" @click="visible = false">完成</el-button>
+        <template v-if="isPreview">
+          <el-button :disabled="loading" @click="backToEdit">返回修改</el-button>
+          <el-button type="primary" :loading="loading" @click="submit">确认导入</el-button>
+        </template>
+        <template v-else>
+          <el-button @click="reset">继续导入</el-button>
+          <el-button type="primary" @click="visible = false">完成</el-button>
+        </template>
       </template>
       <template v-else>
         <el-button :disabled="loading" @click="visible = false">取消</el-button>
-        <el-button type="primary" :loading="loading" @click="submit">开始导入</el-button>
+        <el-button :loading="previewing" :disabled="loading" @click="preview">预览</el-button>
+        <el-button type="primary" :loading="loading" :disabled="previewing" @click="submit"
+          >开始导入</el-button
+        >
       </template>
     </template>
   </el-dialog>
@@ -110,6 +133,8 @@
 
 <script setup lang="ts">
 import { formatDateTime } from '@/views/finance/stock/utils/format'
+import dayjs from 'dayjs'
+import download from '@/utils/download'
 import type { UploadInstance, UploadUserFile } from 'element-plus'
 import type {
   StockPortfolioImportMode,
@@ -123,6 +148,7 @@ const emit = defineEmits<{ success: [] }>()
 const message = useMessage()
 const visible = ref(false)
 const loading = ref(false)
+const previewing = ref(false)
 const importMode = ref<StockPortfolioImportMode>('REPLACE')
 const fileList = ref<UploadUserFile[]>([])
 const result = ref<StockPortfolioImportResult>()
@@ -143,6 +169,8 @@ const resultRows = computed(() =>
   result.value ? [result.value.positions, result.value.closedPositions, result.value.trades] : []
 )
 
+const isPreview = computed(() => result.value?.preview === true)
+
 const open = () => {
   reset()
   visible.value = true
@@ -155,14 +183,48 @@ const reset = () => {
   nextTick(() => uploadRef.value?.clearFiles())
 }
 
-const submit = async () => {
-  if (loading.value) return
+const backToEdit = () => {
+  result.value = undefined
+}
+
+const downloadErrors = () => {
+  const errors = result.value?.errors ?? []
+  if (!errors.length) return
+  const rows = [['序号', '错误信息']].concat(errors.map((error, index) => [String(index + 1), error]))
+  const csv = rows
+    .map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(','))
+    .join('\r\n')
+  const fileName = `导入错误明细-${dayjs().format('YYYYMMDD-HHmmss')}.csv`
+  download.file(new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' }), fileName, 'text/csv;charset=utf-8')
+}
+
+const preview = async () => {
+  if (loading.value || previewing.value) return
   const rawFile = fileList.value[0]?.raw
   if (!rawFile) {
     message.warning('请选择需要导入的 Excel 文件')
     return
   }
-  if (importMode.value === 'REPLACE') {
+  previewing.value = true
+  try {
+    result.value = await StockPositionApi.previewPortfolio(rawFile, importMode.value)
+    message.info('预览完成，数据尚未写入')
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示；此处捕获以避免未处理 Promise。
+  } finally {
+    previewing.value = false
+  }
+}
+
+const submit = async () => {
+  if (loading.value || previewing.value) return
+  const rawFile = fileList.value[0]?.raw
+  if (!rawFile) {
+    message.warning('请选择需要导入的 Excel 文件')
+    return
+  }
+  const fromPreview = isPreview.value
+  if (importMode.value === 'REPLACE' && !fromPreview) {
     try {
       await message.confirm('全量覆盖将以 Excel 为准移除未出现的数据，确定继续吗？')
     } catch {
@@ -322,6 +384,16 @@ defineExpose({ open })
 
 .error-collapse {
   margin-top: 14px;
+}
+
+.preview-alert {
+  margin-bottom: 14px;
+}
+
+.error-actions {
+  display: flex;
+  margin-bottom: 8px;
+  justify-content: flex-end;
 }
 
 .error-list {

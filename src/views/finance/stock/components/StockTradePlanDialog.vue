@@ -257,6 +257,48 @@
             <small>仅预填结构与示例，不生成价格、止损或仓位</small>
           </div>
 
+          <section class="precheck-panel">
+            <div class="precheck-panel__heading">
+              <div>
+                <span class="pane-label">交易前检查清单</span>
+                <strong>确定性规则 · 保存前校验</strong>
+              </div>
+              <div class="precheck-panel__actions">
+                <el-tag
+                  v-if="preCheckResult"
+                  size="small"
+                  effect="plain"
+                  :type="preCheckTagType(preCheckResult.overallStatus)"
+                >
+                  {{ preCheckStatusLabel(preCheckResult.overallStatus) }}
+                </el-tag>
+                <el-button size="small" :loading="preCheckLoading" @click="runPreCheck">
+                  <Icon icon="ep:check" class="mr-3px" />运行检查
+                </el-button>
+              </div>
+            </div>
+            <p v-if="preCheckResult" class="precheck-summary">{{ preCheckResult.summary }}</p>
+            <div v-if="preCheckResult?.checks?.length" class="precheck-list">
+              <div v-for="check in preCheckResult.checks" :key="check.code" class="precheck-item">
+                <el-tag
+                  size="small"
+                  effect="plain"
+                  :type="preCheckTagType(check.status)"
+                >
+                  {{ preCheckStatusLabel(check.status) }}
+                </el-tag>
+                <div>
+                  <strong>{{ check.label }}</strong>
+                  <span>{{ check.message }}</span>
+                  <small v-if="check.actualValue || check.expectedValue">
+                    实际 {{ check.actualValue || '--' }} · 期望 {{ check.expectedValue || '--' }}
+                  </small>
+                </div>
+              </div>
+            </div>
+            <p v-else class="precheck-hint">填写计划价格与风险参数后，点击“运行检查”评估追高、止损、盈亏比、仓位集中度与个人规则。</p>
+          </section>
+
           <section v-if="selectedExecution" class="execution-panel">
             <div class="execution-panel__heading">
               <div>
@@ -572,6 +614,8 @@ import { StockApi, type FinanceMarket, type StockSearchVO } from '@/api/finance/
 import {
   StockTradePlanApi,
   type StockTradePlanExecutionSummaryVO,
+  type StockTradePlanPreCheckReqVO,
+  type StockTradePlanPreCheckVO,
   type StockTradePlanRecommendationVO,
   type StockTradePlanStatus,
   type StockTradePlanTemplateVO,
@@ -625,6 +669,8 @@ const selectedSearchStockId = ref<number>()
 const stockOptions = ref<StockSearchVO[]>([])
 const plans = ref<StockTradePlanVO[]>([])
 const executionSummary = ref<StockTradePlanExecutionSummaryVO>()
+const preCheckResult = ref<StockTradePlanPreCheckVO>()
+const preCheckLoading = ref(false)
 const templates = ref<StockTradePlanTemplateVO[]>([])
 const statusFilter = ref<StockTradePlanStatus>()
 const activeTemplate = ref<string>()
@@ -702,11 +748,57 @@ const rules: FormRules<TradePlanForm> = {
   targetPrice: [{ validator: validateTarget, trigger: 'change' }]
 }
 
+const buildPreCheckPayload = (): StockTradePlanPreCheckReqVO => ({
+  stockId: form.stockId!,
+  plannedBuyPriceMin: form.plannedBuyPriceMin,
+  plannedBuyPriceMax: form.plannedBuyPriceMax,
+  stopLossPrice: form.stopLossPrice,
+  targetPrice: form.targetPrice,
+  maxPositionRate: form.maxPositionRate,
+  maxLossAmount: form.maxLossAmount,
+  plannedHoldingDays: form.plannedHoldingDays
+})
+
+const preCheckStatusLabel = (status: string) => {
+  if (status === 'PASS') return '通过'
+  if (status === 'WARN') return '提醒'
+  if (status === 'BLOCK') return '阻断'
+  return '提示'
+}
+
+const preCheckTagType = (status: string): 'success' | 'warning' | 'danger' | 'info' => {
+  if (status === 'PASS') return 'success'
+  if (status === 'WARN') return 'warning'
+  if (status === 'BLOCK') return 'danger'
+  return 'info'
+}
+
+const runPreCheck = async () => {
+  if (!form.stockId) {
+    preCheckResult.value = undefined
+    return undefined
+  }
+  preCheckLoading.value = true
+  try {
+    preCheckResult.value = await StockTradePlanApi.preCheck(buildPreCheckPayload())
+    return preCheckResult.value
+  } catch {
+    preCheckResult.value = undefined
+    return undefined
+  } finally {
+    preCheckLoading.value = false
+  }
+}
+
 const resetForm = (stockId?: number, episodeId?: string) => {
   Object.assign(form, emptyForm(), { stockId, episodeId: episodeId || '' })
   activeTemplate.value = undefined
   advancedSections.value = []
-  nextTick(() => formRef.value?.clearValidate())
+  preCheckResult.value = undefined
+  nextTick(() => {
+    formRef.value?.clearValidate()
+    if (stockId) void runPreCheck()
+  })
 }
 
 const resetRecommendation = () => {
@@ -776,7 +868,10 @@ const fillRecommendation = (overwrite: boolean) => {
   })
   form.status = 'DRAFT'
   advancedSections.value = Array.from(new Set([...advancedSections.value, 'risk']))
-  nextTick(() => formRef.value?.clearValidate())
+  nextTick(() => {
+    formRef.value?.clearValidate()
+    void runPreCheck()
+  })
 }
 
 const applyRecommendation = async () => {
@@ -836,7 +931,10 @@ const selectPlan = (plan: StockTradePlanVO) => {
       : []),
     ...(plan.reviewModifiedTime ? ['review'] : [])
   ]
-  nextTick(() => formRef.value?.clearValidate())
+  nextTick(() => {
+    formRef.value?.clearValidate()
+    void runPreCheck()
+  })
 }
 
 const applyTemplate = (template: StockTradePlanTemplateVO) => {
@@ -870,6 +968,11 @@ const handleSearchStockChange = async () => {
 
 const submitPlan = async () => {
   if (!form.stockId || !(await formRef.value?.validate())) return
+  const preCheck = await runPreCheck()
+  if (preCheck?.overallStatus === 'BLOCK') {
+    message.warning(preCheck.summary || '交易前检查存在阻断项，请先修正计划')
+    return
+  }
   submitLoading.value = true
   try {
     let savedId = form.id
@@ -1236,6 +1339,82 @@ defineExpose({ open })
   flex: 1;
 }
 
+.precheck-panel {
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+}
+
+.precheck-panel__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.precheck-panel__heading > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.precheck-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.precheck-summary {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+
+.precheck-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.precheck-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.precheck-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+.precheck-item > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.precheck-item strong {
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+}
+
+.precheck-item span,
+.precheck-item small {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
 .execution-summary {
   padding: 10px 12px;
   margin-bottom: 10px;
@@ -1398,8 +1577,13 @@ defineExpose({ open })
   .form-grid--four,
   .ai-plan-summary-grid,
   .ai-plan-columns,
-  .execution-facts {
+  .execution-facts,
+  .precheck-list {
     grid-template-columns: 1fr;
+  }
+
+  .precheck-panel__heading {
+    flex-direction: column;
   }
 
   .execution-panel__heading {

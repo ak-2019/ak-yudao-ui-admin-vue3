@@ -204,6 +204,11 @@
 
       <el-tab-pane label="K 线" name="kline">
         <div class="kline-toolbar">
+          <el-select v-model="chartAdjustMode" class="adjust-select" @change="loadChart">
+            <el-option label="不复权（本地）" value="NONE" />
+            <el-option label="前复权（外部）" value="QFQ" />
+            <el-option label="后复权（外部）" value="HFQ" />
+          </el-select>
           <el-date-picker
             v-model="chartDateRange"
             type="daterange"
@@ -223,9 +228,20 @@
             重置
           </el-button>
         </div>
+        <el-alert
+          v-if="chartMessage"
+          type="info"
+          :closable="false"
+          show-icon
+          :title="chartMessage"
+          class="kline-hint"
+        />
         <div v-loading="chartLoading" class="kline-chart-area">
           <StockTechnicalAnalysisChart v-if="chartPrices.length > 0" :data="chartPrices" />
-          <el-empty v-else description="暂无本地 K 线数据" />
+          <el-empty
+            v-else
+            :description="chartAdjustMode === 'NONE' ? '暂无本地 K 线数据' : '暂无可用的复权行情数据'"
+          />
         </div>
       </el-tab-pane>
 
@@ -676,6 +692,8 @@ const trackingStatus = computed(() => {
 const chartLoading = ref(false)
 const chartDateRange = ref<ChartDateRange>()
 const chartPrices = ref<StockDailyPriceVO[]>([])
+const chartAdjustMode = ref<'NONE' | 'QFQ' | 'HFQ'>('NONE')
+const chartMessage = ref('')
 
 const quoteLoading = ref(false)
 const quoteResult = ref<MarketDataResult<StockQuoteVO>>()
@@ -760,12 +778,28 @@ const loadDailyPrices = async () => {
 const loadChart = async () => {
   if (!track.value) return
   chartLoading.value = true
+  chartMessage.value = ''
   try {
-    chartPrices.value = await StockApi.getChartList({
-      trackId: track.value.id,
-      beginDate: chartDateRange.value?.[0],
-      endDate: chartDateRange.value?.[1]
-    })
+    if (chartAdjustMode.value === 'NONE') {
+      chartPrices.value = await StockApi.getChartList({
+        trackId: track.value.id,
+        beginDate: chartDateRange.value?.[0],
+        endDate: chartDateRange.value?.[1]
+      })
+    } else {
+      const result = await StockApi.getAdjustedChartList({
+        trackId: track.value.id,
+        beginDate: chartDateRange.value?.[0],
+        endDate: chartDateRange.value?.[1],
+        adjustMode: chartAdjustMode.value
+      })
+      chartPrices.value = result.data ?? []
+      chartMessage.value = result.status === 'UNAVAILABLE'
+        ? result.message || '复权行情暂不可用，请稍后重试或切换不复权查看本地数据'
+        : `数据源：${result.provider || '--'} · ${
+            chartAdjustMode.value === 'QFQ' ? '前复权' : '后复权'
+          }${result.message ? ` · ${result.message}` : ''}`
+    }
   } finally {
     chartLoading.value = false
   }
@@ -1265,6 +1299,14 @@ defineExpose({ open, loadDailyPrices, refreshDailyData })
 
 .fundamental-tabs {
   margin-top: 10px;
+}
+
+.adjust-select {
+  width: 150px;
+}
+
+.kline-hint {
+  margin-bottom: 10px;
 }
 
 .kline-toolbar {

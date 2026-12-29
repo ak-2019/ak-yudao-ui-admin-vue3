@@ -17,11 +17,7 @@
     </div>
 
     <div class="portfolio-actions">
-      <el-button
-        type="primary"
-        v-hasPermi="['finance:stock-position:create']"
-        @click="emit('create')"
-      >
+      <el-button type="primary" v-hasPermi="['finance:stock-position:create']" @click="emit('create')">
         <Icon icon="ep:plus" class="mr-5px" />
         录入持仓
       </el-button>
@@ -29,22 +25,59 @@
         <Icon icon="ep:upload" class="mr-5px" />
         导入 Excel
       </el-button>
+      <div class="portfolio-actions__desktop">
+        <el-button
+          :loading="exporting"
+          v-hasPermi="['finance:stock:query']"
+          @click="handleExportBackup"
+        >
+          <Icon icon="ep:download" class="mr-5px" />
+          导出备份
+        </el-button>
+        <el-button
+          :loading="snapshotSaving"
+          v-hasPermi="['finance:stock-position:update']"
+          @click="emit('save-snapshot')"
+        >
+          <Icon icon="ep:camera" class="mr-5px" />
+          保存今日快照
+        </el-button>
+        <el-button :loading="snapshotLoading" @click="emit('open-history')">
+          <Icon icon="ep:trend-charts" class="mr-5px" />
+          资产历史
+        </el-button>
+      </div>
       <el-button :loading="quoteLoading" @click="emit('refresh-quotes')">
         <Icon icon="ep:trend-charts" class="mr-5px" />
         刷新行情
       </el-button>
-      <el-button
-        :loading="snapshotSaving"
-        v-hasPermi="['finance:stock-position:update']"
-        @click="emit('save-snapshot')"
-      >
-        <Icon icon="ep:camera" class="mr-5px" />
-        保存今日快照
-      </el-button>
-      <el-button :loading="snapshotLoading" @click="emit('open-history')">
-        <Icon icon="ep:trend-charts" class="mr-5px" />
-        资产历史
-      </el-button>
+      <el-dropdown class="portfolio-actions__mobile" trigger="click" @command="handleMoreCommand">
+        <el-button>
+          <Icon icon="ep:more" class="mr-5px" />
+          更多
+        </el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item
+              v-hasPermi="['finance:stock:query']"
+              command="export"
+              :disabled="exporting"
+            >
+              导出备份
+            </el-dropdown-item>
+            <el-dropdown-item
+              v-hasPermi="['finance:stock-position:update']"
+              command="snapshot"
+              :disabled="snapshotSaving"
+            >
+              保存今日快照
+            </el-dropdown-item>
+            <el-dropdown-item command="history" :disabled="snapshotLoading">
+              资产历史
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
       <el-tooltip content="重新加载持仓、清仓和账户数据" placement="top">
         <el-button circle :loading="loading" aria-label="重新加载数据" @click="emit('refresh')">
           <Icon icon="ep:refresh" />
@@ -103,6 +136,9 @@
 </template>
 
 <script setup lang="ts">
+import { StockApi } from '@/api/finance/stock'
+import dayjs from 'dayjs'
+import download from '@/utils/download'
 import { FinanceStatusBadge } from '@/views/finance/stock/components/ui'
 import {
   changeClass as changeClassValue,
@@ -145,6 +181,31 @@ const emit = defineEmits<{
 
 const formatAmount = (value?: number | null) =>
   formatNumber(value, { digits: 3, minDigits: 3 })
+
+const exporting = ref(false)
+
+const handleMoreCommand = (command: string) => {
+  if (command === 'export') handleExportBackup()
+  else if (command === 'snapshot') emit('save-snapshot')
+  else if (command === 'history') emit('open-history')
+}
+
+const handleExportBackup = async () => {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const data = await StockApi.exportBackup()
+    const fileName = `投资组合备份-${dayjs().format('YYYYMMDD-HHmmss')}.json`
+    download.json(
+      new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+      fileName
+    )
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示；此处捕获以避免未处理 Promise。
+  } finally {
+    exporting.value = false
+  }
+}
 
 const formatSignedAmount = (value?: number | null) =>
   formatNumber(value, { digits: 3, minDigits: 3, sign: true })
@@ -210,6 +271,16 @@ const changeClass = (value?: number | null) => changeClassValue(value, 'profit')
 
 .portfolio-actions .el-button {
   margin-left: 0;
+}
+
+.portfolio-actions__desktop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.portfolio-actions__mobile {
+  display: none;
 }
 
 .portfolio-summary {
@@ -313,6 +384,14 @@ const changeClass = (value?: number | null) => changeClassValue(value, 'profit')
 
   .portfolio-actions {
     justify-content: flex-start;
+  }
+
+  .portfolio-actions__desktop {
+    display: none;
+  }
+
+  .portfolio-actions__mobile {
+    display: inline-flex;
   }
 
   .portfolio-actions .el-button:not(.is-circle) {

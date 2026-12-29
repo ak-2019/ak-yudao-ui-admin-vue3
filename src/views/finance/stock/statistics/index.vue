@@ -136,6 +136,12 @@
 
   <StockAccountSnapshotPanel />
 
+  <StockDimensionAnalysisPanel
+    :begin-date="query.beginDate"
+    :end-date="query.endDate"
+    :refresh-key="capabilityRefreshKey"
+  />
+
   <ContentWrap>
     <div class="section-heading">
       <div>
@@ -649,6 +655,11 @@ import type {
 } from './statistics-utils'
 
 defineOptions({ name: 'FinanceStockStatistics' })
+const StockDimensionAnalysisPanel = defineAsyncComponent({
+  loader: () => import('./components/StockDimensionAnalysisPanel.vue'),
+  loadingComponent: FinanceSkeleton,
+  delay: 120
+})
 const StockAccountSnapshotPanel = defineAsyncComponent({
   loader: () => import('./components/StockAccountSnapshotPanel.vue'),
   loadingComponent: FinanceSkeleton,

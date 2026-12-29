@@ -168,7 +168,37 @@ export interface StockTradePlanExecutionSummaryVO {
   items: StockTradePlanExecutionVO[]
 }
 
+export interface StockTradePlanPreCheckReqVO {
+  stockId: number
+  plannedBuyPriceMin?: number | null
+  plannedBuyPriceMax?: number | null
+  stopLossPrice?: number | null
+  targetPrice?: number | null
+  maxPositionRate?: number | null
+  maxLossAmount?: number | null
+  plannedHoldingDays?: number | null
+}
+
+export interface StockTradePlanPreCheckCheckVO {
+  code: string
+  label: string
+  status: 'PASS' | 'WARN' | 'BLOCK' | 'INFO'
+  message: string
+  actualValue: string | null
+  expectedValue: string | null
+}
+
+export interface StockTradePlanPreCheckVO {
+  overallStatus: 'PASS' | 'WARN' | 'BLOCK'
+  summary: string
+  checkedAt: string
+  checks: StockTradePlanPreCheckCheckVO[]
+}
+
 export const StockTradePlanApi = {
+  preCheck: (data: StockTradePlanPreCheckReqVO) =>
+    request.post<StockTradePlanPreCheckVO>({ url: '/finance/stock-trade-plan/pre-check', data }),
+
   getExecutionSummary: () =>
     request.get<StockTradePlanExecutionSummaryVO>({
       url: '/finance/stock-trade-plan/execution-summary'

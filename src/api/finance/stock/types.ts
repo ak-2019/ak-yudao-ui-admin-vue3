@@ -459,6 +459,7 @@ export interface StockDailyPriceChartParams {
   trackId: number
   beginDate?: string
   endDate?: string
+  adjustMode?: 'NONE' | 'QFQ' | 'HFQ'
 }
 
 export interface StockPriceChangeVO {

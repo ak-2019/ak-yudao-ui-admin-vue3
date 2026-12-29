@@ -125,5 +125,22 @@ withDefaults(
     width: 100%;
     justify-content: flex-start;
   }
+
+  .stock-page-header__subtitle {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .stock-page-header__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stock-page-header__actions :deep(.el-button) {
+    width: 100%;
+    margin-left: 0;
+  }
 }
 </style>

@@ -109,6 +109,12 @@ export const WorkspaceStockApi = {
   getChartList: (params: StockDailyPriceChartParams) =>
     request.get<StockDailyPriceVO[]>({ url: '/finance/stock-daily-price/chart-list', params }),
 
+  getAdjustedChartList: (params: StockDailyPriceChartParams) =>
+    request.get<MarketDataResult<StockDailyPriceVO[]>>({
+      url: '/finance/stock-daily-price/adjusted-chart',
+      params
+    }),
+
   createDailyPrice: (data: StockDailyPriceCreateVO) =>
     request.post<number>({ url: '/finance/stock-daily-price/create', data }),
 
@@ -128,5 +134,8 @@ export const WorkspaceStockApi = {
     request.post<StockDailyPriceHistoryImportVO>({
       url: '/finance/stock-daily-price/history-import',
       data
-    })
+    }),
+
+  exportBackup: () =>
+    request.get<Record<string, unknown>>({ url: '/finance/stock/export/backup' })
 }

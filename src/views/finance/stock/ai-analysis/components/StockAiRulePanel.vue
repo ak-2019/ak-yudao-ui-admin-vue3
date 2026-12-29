@@ -16,6 +16,9 @@
         >
           <Icon icon="ep:magic-stick" class="mr-5px" />提取报告规则
         </el-button>
+        <el-button @click="effectVisible = true">
+          <Icon icon="ep:data-line" class="mr-5px" />效果评估
+        </el-button>
         <el-button
           v-hasPermi="['finance:stock-review-rule:update']"
           @click="templateVisible = true"
@@ -104,6 +107,16 @@
                     AI 草案已确认
                   </el-tag>
                   <el-tag v-else size="small" effect="plain">用户创建</el-tag>
+                  <el-tag
+                    v-if="effectMap[rule.id]"
+                    size="small"
+                    effect="plain"
+                    :type="effectTagType(effectMap[rule.id].suggestion)"
+                    :title="effectMap[rule.id].reason"
+                  >
+                    {{ effectMap[rule.id].suggestionLabel }}
+                    {{ effectAdherenceText(rule.id) }}
+                  </el-tag>
                 </div>
                 <p>{{ rule.triggerCondition || structuredRuleText(rule) || '未填写触发条件' }}</p>
                 <div class="rule-meta">
@@ -501,6 +514,44 @@
         </div>
       </template>
     </el-drawer>
+
+    <el-dialog v-model="effectVisible" title="规则效果评估" width="min(920px, calc(100vw - 24px))">
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="基于已生成的周期执行快照统计遵守率、近期趋势与盈亏影响；建议仅作复核参考，不自动修改规则。"
+        class="mb-12px"
+      />
+      <el-table :data="effects" stripe empty-text="暂无规则效果数据" max-height="420">
+        <el-table-column prop="ruleName" label="规则" min-width="160" show-overflow-tooltip />
+        <el-table-column label="执行周期" width="90" align="right">
+          <template #default="{ row }">{{ row.executionCount }}</template>
+        </el-table-column>
+        <el-table-column label="可判断" width="80" align="right">
+          <template #default="{ row }">{{ row.judgeableCount }}</template>
+        </el-table-column>
+        <el-table-column label="遵守率" width="110" align="right">
+          <template #default="{ row }">
+            {{ row.adherenceRate == null ? '--' : `${row.adherenceRate.toFixed(2)}%` }}
+            <small v-if="row.adherenceDelta != null" :class="changeClass(row.adherenceDelta)">
+              {{ row.adherenceDelta > 0 ? '+' : '' }}{{ row.adherenceDelta.toFixed(2) }}%
+            </small>
+          </template>
+        </el-table-column>
+        <el-table-column label="平均盈亏影响" width="120" align="right">
+          <template #default="{ row }">{{ row.averageProfitLossImpact ?? '--' }}</template>
+        </el-table-column>
+        <el-table-column label="建议" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain" :type="effectTagType(row.suggestion)">
+              {{ row.suggestionLabel }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="reason" label="依据" min-width="220" show-overflow-tooltip />
+      </el-table>
+    </el-dialog>
   </section>
 </template>
 
@@ -509,6 +560,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { formatPercent } from '@/views/finance/stock/utils/format'
 import {
   StockReviewRuleApi,
+  type StockReviewRuleEffectivenessVO,
   type StockReviewRuleExecutionVO,
   type StockReviewRulePeriod,
   type StockReviewRuleVO
@@ -553,6 +605,8 @@ const saving = ref(false)
 const correcting = ref(false)
 const rules = ref<StockReviewRuleVO[]>([])
 const executions = ref<StockReviewRuleExecutionVO[]>([])
+const effects = ref<StockReviewRuleEffectivenessVO[]>([])
+const effectVisible = ref(false)
 const ruleFilter = ref<RuleFilter>('ACTIVE')
 const templateVisible = ref(false)
 const candidateVisible = ref(false)
@@ -597,6 +651,25 @@ const formRules: FormRules = {
 }
 
 const enabledRules = computed(() => rules.value.filter((item) => item.status === 'ENABLED'))
+const effectMap = computed<Record<number, StockReviewRuleEffectivenessVO>>(() =>
+  Object.fromEntries(effects.value.map((item) => [item.ruleId, item]))
+)
+
+const effectTagType = (suggestion: string): 'success' | 'warning' | 'danger' | 'info' => {
+  if (suggestion === 'KEEP') return 'success'
+  if (suggestion === 'ADJUST') return 'warning'
+  if (suggestion === 'ARCHIVE') return 'danger'
+  return 'info'
+}
+
+const effectAdherenceText = (ruleId: number) => {
+  const adherence = effectMap.value[ruleId]?.adherenceRate
+  return adherence == null ? '' : `· ${adherence.toFixed(0)}%`
+}
+
+const changeClass = (value?: number | null) =>
+  value == null || value === 0 ? '' : value > 0 ? 'positive-number' : 'negative-number'
+
 const filteredRules = computed(() => {
   if (ruleFilter.value === 'ALL') return rules.value
   if (ruleFilter.value === 'ACTIVE') return rules.value.filter((item) => item.status !== 'ARCHIVED')
@@ -678,12 +751,14 @@ const rulePreview = computed(() => {
 const loadAll = async () => {
   loading.value = true
   try {
-    const [ruleList, executionList] = await Promise.all([
+    const [ruleList, executionList, effectList] = await Promise.all([
       StockReviewRuleApi.getList(),
-      StockReviewRuleApi.getExecutionList()
+      StockReviewRuleApi.getExecutionList(),
+      StockReviewRuleApi.getRuleEffectiveness()
     ])
     rules.value = ruleList || []
     executions.value = executionList || []
+    effects.value = effectList || []
   } finally {
     loading.value = false
   }

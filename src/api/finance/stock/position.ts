@@ -81,6 +81,7 @@ export interface StockPortfolioImportResult {
   trades: StockPortfolioImportSheetResult
   errors: string[]
   importedAt: string
+  preview?: boolean
 }
 
 export interface StockPositionCreateVO {
@@ -136,6 +137,28 @@ export interface StockPositionAssetSnapshotItemVO {
   positionRatio: number | null
 }
 
+export interface StockPositionPerformanceVO {
+  snapshotCount: number
+  beginDate: string | null
+  endDate: string | null
+  initialAsset: number | null
+  latestAsset: number | null
+  netExternalCashFlow: number | null
+  totalDeposit: number | null
+  totalWithdrawal: number | null
+  cumulativeReturnRate: number | null
+  annualizedReturnRate: number | null
+  xirr: number | null
+  maxDrawdownRate: number | null
+  maxDrawdownPeakDate: string | null
+  maxDrawdownTroughDate: string | null
+  recoveryDate: string | null
+  maxDrawdownRecoveryDays: number | null
+  annualizedVolatility: number | null
+  sharpeRatio: number | null
+  calmarRatio: number | null
+}
+
 export interface StockPositionAssetSnapshotUpdateVO {
   id: number
   snapshotDate: string
@@ -166,6 +189,18 @@ export const StockPositionApi = {
     })
   },
 
+  previewPortfolio: (file: File, mode: StockPortfolioImportMode) => {
+    const data = new FormData()
+    data.append('file', file)
+    data.append('mode', mode)
+    return request.post<StockPortfolioImportResult>({
+      url: '/finance/stock-position/import-portfolio/preview',
+      data,
+      headersType: 'multipart/form-data',
+      timeout: PORTFOLIO_IMPORT_TIMEOUT
+    })
+  },
+
   create: (data: StockPositionCreateVO) =>
     request.post<number>({ url: '/finance/stock-position/create', data }),
 
@@ -189,6 +224,12 @@ export const StockPositionApi = {
   getAssetSnapshotTrend: (params?: { beginDate?: string; endDate?: string }) =>
     request.get<StockPositionAssetSnapshotVO[]>({
       url: '/finance/stock-position-account/snapshot/trend',
+      params
+    }),
+
+  getAssetPerformance: (params?: { beginDate?: string; endDate?: string }) =>
+    request.get<StockPositionPerformanceVO>({
+      url: '/finance/stock-position-account/snapshot/performance',
       params
     }),
 

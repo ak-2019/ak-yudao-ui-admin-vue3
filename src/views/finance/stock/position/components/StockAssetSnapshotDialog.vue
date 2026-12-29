@@ -13,6 +13,48 @@
       show-icon
       class="mb-16px"
     />
+    <div v-if="performance && performance.snapshotCount >= 2" class="performance-strip">
+      <div class="performance-strip__item">
+        <span>累计收益率（TWR）</span>
+        <strong :class="changeClass(performance.cumulativeReturnRate)">
+          {{ formatPercent(performance.cumulativeReturnRate) }}
+        </strong>
+      </div>
+      <div class="performance-strip__item">
+        <span>年化收益率</span>
+        <strong :class="changeClass(performance.annualizedReturnRate)">
+          {{ formatPercent(performance.annualizedReturnRate) }}
+        </strong>
+      </div>
+      <div class="performance-strip__item">
+        <span>资金加权收益（XIRR）</span>
+        <strong :class="changeClass(performance.xirr)">{{ formatPercent(performance.xirr) }}</strong>
+      </div>
+      <div class="performance-strip__item">
+        <span>最大回撤</span>
+        <strong :class="changeClass(performance.maxDrawdownRate)">
+          {{ formatPercent(performance.maxDrawdownRate) }}
+        </strong>
+        <small v-if="performance.maxDrawdownRecoveryDays !== null">
+          回撤后 {{ performance.maxDrawdownRecoveryDays }} 天恢复
+        </small>
+        <small v-else-if="performance.maxDrawdownPeakDate">
+          尚未回到 {{ performance.maxDrawdownPeakDate }} 高点
+        </small>
+      </div>
+      <div class="performance-strip__item">
+        <span>夏普 / 卡玛</span>
+        <strong>{{ formatRatio(performance.sharpeRatio) }} / {{ formatRatio(performance.calmarRatio) }}</strong>
+        <small>年化波动 {{ formatPercent(performance.annualizedVolatility) }}</small>
+      </div>
+      <div class="performance-strip__item">
+        <span>外部转入 / 转出</span>
+        <strong>
+          {{ formatAmount(performance.totalDeposit) }} / {{ formatAmount(performance.totalWithdrawal) }}
+        </strong>
+        <small>净出入金 {{ formatAmount(performance.netExternalCashFlow) }}</small>
+      </div>
+    </div>
     <div v-if="latestSnapshot" class="asset-snapshot-summary">
       <span
         >快照数 <strong>{{ snapshots.length }}</strong></span
@@ -223,7 +265,8 @@ import { filterFinanceDateShortcuts } from '@/views/finance/utils/dateShortcuts'
 import {
   StockPositionApi,
   type StockPositionAssetSnapshotItemVO,
-  type StockPositionAssetSnapshotVO
+  type StockPositionAssetSnapshotVO,
+  type StockPositionPerformanceVO
 } from '@/api/finance/stock/position'
 
 interface EditablePosition {
@@ -257,6 +300,7 @@ const visible = defineModel<boolean>({ required: true })
 const message = useMessage()
 const editVisible = ref(false)
 const submitting = ref(false)
+const performance = ref<StockPositionPerformanceVO>()
 let positionKey = 0
 const editForm = reactive({
   id: 0,
@@ -266,6 +310,18 @@ const editForm = reactive({
 })
 
 const latestSnapshot = computed(() => props.snapshots.at(-1) ?? null)
+
+const loadPerformance = async () => {
+  try {
+    performance.value = await StockPositionApi.getAssetPerformance()
+  } catch {
+    performance.value = undefined
+  }
+}
+
+watch(visible, (value) => {
+  if (value) loadPerformance()
+})
 const amountPattern = /^(?:0|[1-9]\d{0,16})(?:\.\d{1,3})?$/
 const quantityPattern = /^(?:0|[1-9]\d{0,15})(?:\.\d{1,4})?$/
 const pricePattern = /^(?:0|[1-9]\d{0,14})(?:\.\d{1,3})?$/
@@ -500,6 +556,7 @@ const submitEdit = async () => {
       }))
     })
     emit('updated', snapshots)
+    await loadPerformance()
     editVisible.value = false
     message.success(`${editForm.snapshotDate} 快照已更新，资产历史已重新计算`)
   } finally {
@@ -514,6 +571,7 @@ const formatSignedAmount = (value?: number | null) =>
   formatNumber(value, { digits: 3, minDigits: 3, sign: true })
 
 const formatPercent = (value?: number | null) => formatPercentValue(value, { sign: true })
+const formatRatio = (value?: number | null) => (value === null || value === undefined ? '--' : value.toFixed(2))
 
 const formatDailyReturn = (value?: number | null) =>
   value === undefined || value === null ? '基准日' : formatPercent(value)
@@ -614,6 +672,41 @@ const changeClass = (value?: number | null) => changeClassValue(value, 'profit')
 @media (max-width: 520px) {
   .snapshot-editor-summary {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.performance-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  background: var(--el-fill-color-lighter);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+}
+
+.performance-strip__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.performance-strip__item span,
+.performance-strip__item small {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.performance-strip__item strong {
+  font-size: 15px;
+  color: var(--el-text-color-primary);
+}
+
+@media (max-width: 760px) {
+  .performance-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

@@ -12,10 +12,20 @@
       >
         <Icon :icon="item.icon" />
         <span>{{ item.label }}</span>
+        <span
+          v-if="item.key === 'message' && unreadCount > 0"
+          class="stock-workspace-nav__badge"
+          :aria-label="`${unreadCount} 条未读消息`"
+        >
+          {{ unreadCount > 99 ? '99+' : unreadCount }}
+        </span>
       </button>
     </nav>
     <div class="stock-workspace-nav__context">
       <span>{{ activeItem.description }}</span>
+      <el-button link type="primary" @click="queryVisible = true">
+        <Icon icon="ep:chat-dot-round" />智能查询
+      </el-button>
       <el-tooltip content="打开股票分析功能介绍" placement="top">
         <el-button
           link
@@ -27,14 +37,25 @@
         </el-button>
       </el-tooltip>
     </div>
+    <StockNaturalQueryDialog v-model="queryVisible" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { MessageStockApi } from '@/api/finance/stock'
+import StockNaturalQueryDialog from './StockNaturalQueryDialog.vue'
 
-type WorkspaceKey = 'selection' | 'account' | 'statistics' | 'ai'
+type WorkspaceKey =
+  | 'selection'
+  | 'account'
+  | 'statistics'
+  | 'ai'
+  | 'alert'
+  | 'briefing'
+  | 'sharing'
+  | 'message'
 
 interface WorkspaceItem {
   key: WorkspaceKey
@@ -47,6 +68,7 @@ interface WorkspaceItem {
 
 const route = useRoute()
 const router = useRouter()
+const queryVisible = ref(false)
 
 const items: WorkspaceItem[] = [
   {
@@ -80,8 +102,70 @@ const items: WorkspaceItem[] = [
     path: '/finance/stock-ai-analysis',
     description: '基于账户、成交和行情生成可追溯的交易复盘',
     match: ['/finance/stock-ai-analysis']
+  },
+  {
+    key: 'alert',
+    label: '预警中心',
+    icon: 'ep:bell',
+    path: '/finance/stock-alert',
+    description: '管理价格、计划与到期预警规则及触发记录',
+    match: ['/finance/stock-alert']
+  },
+  {
+    key: 'briefing',
+    label: '复盘简报',
+    icon: 'ep:document',
+    path: '/finance/stock-briefing',
+    description: '查看每日与每周自动生成的复盘简报',
+    match: ['/finance/stock-briefing']
+  },
+  {
+    key: 'sharing',
+    label: '共享与审计',
+    icon: 'ep:share',
+    path: '/finance/stock-sharing',
+    description: '管理只读分享链接、共享成员与关键操作审计日志',
+    match: ['/finance/stock-sharing']
+  },
+  {
+    key: 'message',
+    label: '消息中心',
+    icon: 'ep:bell-filled',
+    path: '/finance/stock-message',
+    description: '聚合行情同步失败、预警触发、AI 报告与复盘简报等消息',
+    match: ['/finance/stock-message']
   }
 ]
+
+const unreadCount = ref(0)
+
+const refreshUnreadCount = async () => {
+  try {
+    unreadCount.value = Number((await MessageStockApi.getUnreadCount()) || 0)
+  } catch {
+    unreadCount.value = 0
+  }
+}
+
+const handleMessageRead = () => {
+  refreshUnreadCount()
+}
+
+onMounted(() => {
+  refreshUnreadCount()
+  window.addEventListener('stock-message-read', handleMessageRead)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('stock-message-read', handleMessageRead)
+})
+
+watch(
+  () => route.path,
+  () => {
+    refreshUnreadCount()
+  }
+)
 
 const activeKey = computed<WorkspaceKey>(() => {
   const matched = items.find((item) => item.match.some((path) => route.path.startsWith(path)))
@@ -121,6 +205,8 @@ const navigate = async (path: string) => {
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
 }
 
 .stock-workspace-nav__items::-webkit-scrollbar {
@@ -145,11 +231,27 @@ const navigate = async (path: string) => {
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
+  scroll-snap-align: start;
 }
 
 .stock-workspace-nav__item:hover {
   color: var(--el-color-primary);
   background: var(--el-fill-color-light);
+}
+
+.stock-workspace-nav__badge {
+  display: inline-flex;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: #fff;
+  background: var(--el-color-danger);
+  border-radius: 9px;
+  align-items: center;
+  justify-content: center;
 }
 
 .stock-workspace-nav__item.is-active {
@@ -182,7 +284,7 @@ const navigate = async (path: string) => {
     align-items: stretch;
     flex-direction: column;
     gap: 6px;
-    padding: 8px 10px;
+    padding: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
   }
 
   .stock-workspace-nav__item {
@@ -196,6 +298,20 @@ const navigate = async (path: string) => {
 
   .stock-workspace-nav__context > span {
     max-width: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .stock-workspace-nav__context > span {
+    display: none;
+  }
+
+  .stock-workspace-nav__context {
+    justify-content: flex-end;
+  }
+
+  .stock-workspace-nav__item {
+    min-height: 38px;
   }
 }
 

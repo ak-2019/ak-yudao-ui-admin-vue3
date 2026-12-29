@@ -44,6 +44,17 @@ import VueDOMPurifyHTML from 'vue-dompurify-html' // 解决v-html 的安全隐�
 
 import print from 'vue3-print-nb' // 打印插件
 
+// 注册 PWA Service Worker（生产环境）：提供离线壳与静态资源缓存，不缓存接口响应
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    const basePath = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
+    const swUrl = `${basePath}/sw.js`
+    navigator.serviceWorker.register(swUrl).catch((error) => {
+      console.warn('[PWA] Service Worker 注册失败', error)
+    })
+  })
+}
+
 // 处理 Vite 预加载模块失败（如重新构建后 chunk 哈希变化），自动刷新页面
 window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault()
