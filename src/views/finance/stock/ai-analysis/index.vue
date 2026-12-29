@@ -541,13 +541,36 @@ import {
   type StockAiAnalysisSessionVO,
   type StockSystemAnalysisVO
 } from '@/api/finance/stock/ai-analysis'
+import { defineAsyncComponent } from 'vue'
 import MarkdownView from '@/components/markdown-view/markdown-view.vue'
-import StockAiCapabilityTrend from './components/StockAiCapabilityTrend.vue'
-import StockAiDashboardPanel from './components/StockAiDashboardPanel.vue'
-import StockAiInputContextPanel from './components/StockAiInputContextPanel.vue'
-import StockAiRulePanel from './components/StockAiRulePanel.vue'
-import StockTradePlanDialog from '../components/StockTradePlanDialog.vue'
+import FinanceSkeleton from '../components/ui/FinanceSkeleton.vue'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
+
+const StockAiCapabilityTrend = defineAsyncComponent({
+  loader: () => import('./components/StockAiCapabilityTrend.vue'),
+  loadingComponent: FinanceSkeleton,
+  delay: 120
+})
+const StockAiDashboardPanel = defineAsyncComponent({
+  loader: () => import('./components/StockAiDashboardPanel.vue'),
+  loadingComponent: FinanceSkeleton,
+  delay: 120
+})
+const StockAiInputContextPanel = defineAsyncComponent({
+  loader: () => import('./components/StockAiInputContextPanel.vue'),
+  loadingComponent: FinanceSkeleton,
+  delay: 120
+})
+const StockAiRulePanel = defineAsyncComponent({
+  loader: () => import('./components/StockAiRulePanel.vue'),
+  loadingComponent: FinanceSkeleton,
+  delay: 120
+})
+const StockTradePlanDialog = defineAsyncComponent({
+  loader: () => import('../components/StockTradePlanDialog.vue'),
+  loadingComponent: FinanceSkeleton,
+  delay: 120
+})
 import download from '@/utils/download'
 import { formatDate } from '@/utils/date'
 import { financeDateRangeShortcuts } from '@/views/finance/utils/dateShortcuts'
@@ -952,7 +975,7 @@ const loadingConversation = ref(false)
 const abortController = ref<AbortController>()
 const messageViewport = ref<HTMLElement>()
 const reportPanelRef = ref<HTMLElement>()
-const tradePlanDialogRef = ref<InstanceType<typeof StockTradePlanDialog>>()
+const tradePlanDialogRef = ref<{ open: () => void }>()
 const isComposing = ref(false)
 const reportFullscreen = ref(false)
 const statusClock = ref(Date.now())

@@ -604,14 +604,29 @@ import {
   StockTradingStatus,
   StockTrackVO
 } from '@/api/finance/stock'
+import { defineAsyncComponent } from 'vue'
 import DailyPriceForm from './DailyPriceForm.vue'
-import FundamentalPerformanceChart from './FundamentalPerformanceChart.vue'
 import HistoryImportDialog from './HistoryImportDialog.vue'
 import MarketResultHeader from './MarketResultHeader.vue'
 import MarketResultMeta from './MarketResultMeta.vue'
-import ShareholderCountChart from './ShareholderCountChart.vue'
 import StockTradePlanDialog from './StockTradePlanDialog.vue'
-import StockTechnicalAnalysisChart from './StockTechnicalAnalysisChart.vue'
+import FinanceSkeleton from './ui/FinanceSkeleton.vue'
+
+const FundamentalPerformanceChart = defineAsyncComponent({
+  loader: () => import('./FundamentalPerformanceChart.vue'),
+  loadingComponent: FinanceSkeleton,
+  delay: 120
+})
+const ShareholderCountChart = defineAsyncComponent({
+  loader: () => import('./ShareholderCountChart.vue'),
+  loadingComponent: FinanceSkeleton,
+  delay: 120
+})
+const StockTechnicalAnalysisChart = defineAsyncComponent({
+  loader: () => import('./StockTechnicalAnalysisChart.vue'),
+  loadingComponent: FinanceSkeleton,
+  delay: 120
+})
 
 defineOptions({ name: 'FinanceStockDetailDrawer' })
 

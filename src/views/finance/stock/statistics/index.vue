@@ -600,8 +600,15 @@ import dayjs from 'dayjs'
 import type { EChartsOption } from 'echarts'
 import type { ECElementEvent } from 'echarts/core'
 import { Search } from '@element-plus/icons-vue'
+import { defineAsyncComponent } from 'vue'
 import { financeDateRangeShortcuts } from '@/views/finance/utils/dateShortcuts'
-import StockCapabilityAnalysisPanel from './components/StockCapabilityAnalysisPanel.vue'
+import FinanceSkeleton from '../components/ui/FinanceSkeleton.vue'
+
+const StockCapabilityAnalysisPanel = defineAsyncComponent({
+  loader: () => import('./components/StockCapabilityAnalysisPanel.vue'),
+  loadingComponent: FinanceSkeleton,
+  delay: 120
+})
 import {
   StockApi,
   StockStatisticsResult,
@@ -612,10 +619,14 @@ import {
 } from '@/api/finance/stock'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
 import StockPageHeader from '../components/StockPageHeader.vue'
-import StockAccountSnapshotPanel from './components/StockAccountSnapshotPanel.vue'
 import { financeChartPalette } from '@/views/finance/stock/theme'
 
 defineOptions({ name: 'FinanceStockStatistics' })
+const StockAccountSnapshotPanel = defineAsyncComponent({
+  loader: () => import('./components/StockAccountSnapshotPanel.vue'),
+  loadingComponent: FinanceSkeleton,
+  delay: 120
+})
 const chartPalette = financeChartPalette()
 
 type DateRange = [string, string]
