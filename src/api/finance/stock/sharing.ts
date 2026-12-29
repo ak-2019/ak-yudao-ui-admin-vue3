@@ -139,7 +139,7 @@ export const SharingStockApi = {
     request.post<boolean>({ url: '/finance/stock-share/link/revoke', params: { id } }),
 
   getPublicShareContent: (token: string) =>
-    request.get<StockShareContentVO>({ url: `/finance/stock-share/public/${token}` }),
+    request.get<StockShareContentVO>({ url: '/finance/stock-share/public', params: { token } }),
 
   createMember: (data: StockSharingMemberSaveVO) =>
     request.post<number>({ url: '/finance/stock-sharing/member/create', data }),

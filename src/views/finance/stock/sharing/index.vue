@@ -391,7 +391,6 @@ import type {
   StockAuditLogPageParams,
   StockAuditLogVO,
   StockBriefingVO,
-  StockShareContentVO,
   StockShareLinkCreateVO,
   StockShareLinkVO,
   StockSharePortfolioVO,
@@ -466,11 +465,16 @@ const scopeLabel = (value: StockSharingScope) =>
 const actionLabel = (value: string) => actionLabelMap[value] || value
 const targetLabel = (value: string) => targetLabelMap[value] || value
 
-const formatTime = (value?: string | null) => {
-  if (!value) return '--'
+const parseTime = (value?: string | number | null) => {
+  if (value === null || value === undefined || value === '') return null
   const date = typeof value === 'number' ? new Date(value) : new Date(String(value).replace(/-/g, '/'))
-  if (Number.isNaN(date.getTime())) return String(value)
-  return date.toLocaleString('zh-CN', { hour12: false })
+  return Number.isNaN(date.getTime()) ? null : date.getTime()
+}
+
+const formatTime = (value?: string | number | null) => {
+  const timestamp = parseTime(value)
+  if (timestamp === null) return value ? String(value) : '--'
+  return new Date(timestamp).toLocaleString('zh-CN', { hour12: false })
 }
 const formatAmount = (value?: number | null) => formatNumber(value, { digits: 2, minDigits: 2 })
 const formatPrice = (value?: number | null) => formatPriceText(value)
@@ -479,8 +483,9 @@ const formatPercent = (value?: number | null) => formatPercentText(value, { sign
 
 const linkAvailable = (row: StockShareLinkVO) => {
   if (!row.enabled) return false
-  if (!row.expireTime) return true
-  return new Date(String(row.expireTime).replace(/-/g, '/')).getTime() > Date.now()
+  const expireAt = parseTime(row.expireTime)
+  if (expireAt === null) return !row.expireTime
+  return expireAt > Date.now()
 }
 const defaultLinkTitle = (row: StockShareLinkVO) =>
   row.shareType === 'BRIEFING' ? `复盘简报 #${row.targetId ?? ''}` : '持仓组合只读分享'
@@ -507,7 +512,6 @@ const sharedDrawerVisible = ref(false)
 const sharedDrawerTitle = ref('共享内容')
 const sharedPortfolio = ref<StockSharePortfolioVO>()
 const sharedRules = ref<StockReviewRuleVO[]>()
-const sharedContent = ref<StockShareContentVO>()
 
 const handleTabChange = (tab: string | number) => {
   if (tab === 'links') loadLinks()
@@ -733,7 +737,6 @@ const handleMemberDelete = async (row: StockSharingMemberVO) => {
 const openSharedPortfolio = async (row: StockSharedOwnerVO) => {
   sharedDrawerTitle.value = `共享持仓组合 · 用户 ${row.ownerUserId}`
   sharedRules.value = undefined
-  sharedContent.value = undefined
   sharedPortfolio.value = undefined
   sharedDrawerVisible.value = true
   try {
@@ -747,7 +750,6 @@ const openSharedRules = async (row: StockSharedOwnerVO) => {
   sharedDrawerTitle.value = `共享复盘规则 · 用户 ${row.ownerUserId}`
   sharedPortfolio.value = undefined
   sharedRules.value = undefined
-  sharedContent.value = undefined
   sharedDrawerVisible.value = true
   try {
     sharedRules.value = await SharingStockApi.getSharedRules(row.ownerUserId)

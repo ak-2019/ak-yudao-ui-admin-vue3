@@ -188,9 +188,9 @@ const formatMetric = (key: string, value: unknown) => {
   return formatNumber(value, { digits: 2, minDigits: 0 })
 }
 
-const formatTime = (value?: string | null) => {
-  if (!value) return '--'
-  const date = new Date(String(value).replace(/-/g, '/'))
+const formatTime = (value?: string | number | null) => {
+  if (value === null || value === undefined || value === '') return '--'
+  const date = typeof value === 'number' ? new Date(value) : new Date(String(value).replace(/-/g, '/'))
   if (Number.isNaN(date.getTime())) return String(value)
   return date.toLocaleString('zh-CN', { hour12: false })
 }
