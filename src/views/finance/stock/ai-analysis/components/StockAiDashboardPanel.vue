@@ -773,6 +773,13 @@ import type {
 } from '@/api/finance/stock/ai-analysis'
 import { Echart } from '@/components/echart'
 import { financeColor } from '@/views/finance/stock/theme'
+import {
+  formatDateTime as formatDateTimeValue,
+  formatNumber as formatNumberValue,
+  formatPercent as formatPercentValue,
+  formatPrice as formatPriceValue,
+  formatQuantity as formatQuantityValue
+} from '@/views/finance/stock/utils/format'
 
 defineOptions({ name: 'FinanceStockAiDashboardPanel' })
 
@@ -916,20 +923,13 @@ const combinedIssues = computed(() => [
   ])
 ])
 
-const formatPercent = (value: number | null | undefined) =>
-  value == null || !Number.isFinite(Number(value)) ? '--' : `${Number(value).toFixed(2)}%`
-const formatNumber = (value: number | null | undefined) =>
-  value == null || !Number.isFinite(Number(value)) ? '--' : Number(value).toFixed(2)
+const formatPercent = (value: number | null | undefined) => formatPercentValue(value)
+const formatNumber = (value: number | null | undefined) => formatPriceValue(value, 2)
 const formatAmount = (value: number | null | undefined) =>
-  value == null || !Number.isFinite(Number(value))
-    ? '--'
-    : Number(value).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const formatPrice = (value: number | null | undefined) =>
-  value == null ? '--' : Number(value).toFixed(3)
-const formatQuantity = (value: number | null | undefined) =>
-  value == null ? '--' : Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 3 })
-const formatDateTime = (value: string | null | undefined) =>
-  value ? String(value).replace('T', ' ').slice(0, 19) : '--'
+  formatNumberValue(value, { digits: 2, minDigits: 2 })
+const formatPrice = (value: number | null | undefined) => formatPriceValue(value, 3)
+const formatQuantity = (value: number | null | undefined) => formatQuantityValue(value, 3)
+const formatDateTime = (value: string | null | undefined) => formatDateTimeValue(value)
 const changeClass = (value: number | null | undefined) =>
   value == null ? '' : Number(value) >= 0 ? 'positive-number' : 'negative-number'
 const percentage = (value: number | null | undefined) =>

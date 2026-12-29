@@ -106,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import dayjs from 'dayjs'
+import { formatDateTime as formatDateTimeValue } from '@/views/finance/stock/utils/format'
 import {
   MarketDataResult,
   PagedResult,
@@ -226,12 +226,13 @@ const openSource = (url: string) => {
 }
 
 const formatDateTime = (value?: string | null) =>
-  value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '--'
+  formatDateTimeValue(value, 'YYYY-MM-DD HH:mm')
 
 const formatPublishedAt = (value?: string | null) =>
-  value
-    ? dayjs(value).format(informationType.value === 'RESEARCH' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm')
-    : '--'
+  formatDateTimeValue(
+    value,
+    informationType.value === 'RESEARCH' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm'
+  )
 
 watch(
   () => [props.active, props.groupId, tracksSignature.value] as const,

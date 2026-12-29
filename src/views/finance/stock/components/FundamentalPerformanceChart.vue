@@ -1,7 +1,7 @@
 <template>
   <div class="fundamental-chart">
     <Echart v-if="sortedData.length > 0" :height="380" :options="chartOptions" />
-    <el-empty v-else description="暂无业绩数据" />
+    <FinanceEmptyState v-else title="暂无业绩数据" size="sm" icon="ep:data-line" />
   </div>
 </template>
 
@@ -9,6 +9,7 @@
 import type { EChartsOption } from 'echarts'
 import type { StockPerformanceVO } from '@/api/finance/stock'
 import { Echart } from '@/components/echart'
+import { FinanceEmptyState } from '@/views/finance/stock/components/ui'
 import { financeChartPalette } from '@/views/finance/stock/theme'
 
 const palette = financeChartPalette()

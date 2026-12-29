@@ -211,6 +211,11 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
+import {
+  changeClass as changeClassValue,
+  formatNumber,
+  formatPercent as formatPercentValue
+} from '@/views/finance/stock/utils/format'
 import Decimal from 'decimal.js'
 import { Delete, Edit, Plus } from '@element-plus/icons-vue'
 import type { StockTrackVO } from '@/api/finance/stock'
@@ -503,31 +508,17 @@ const submitEdit = async () => {
 }
 
 const formatAmount = (value?: number | null) =>
-  value === undefined || value === null
-    ? '--'
-    : Number(value).toLocaleString('zh-CN', {
-        minimumFractionDigits: 3,
-        maximumFractionDigits: 3
-      })
+  formatNumber(value, { digits: 3, minDigits: 3 })
 
 const formatSignedAmount = (value?: number | null) =>
-  value === undefined || value === null
-    ? '--'
-    : `${Number(value) > 0 ? '+' : ''}${formatAmount(value)}`
+  formatNumber(value, { digits: 3, minDigits: 3, sign: true })
 
-const formatPercent = (value?: number | null) =>
-  value === undefined || value === null
-    ? '--'
-    : `${Number(value) > 0 ? '+' : ''}${Number(value).toFixed(2)}%`
+const formatPercent = (value?: number | null) => formatPercentValue(value, { sign: true })
 
 const formatDailyReturn = (value?: number | null) =>
   value === undefined || value === null ? '基准日' : formatPercent(value)
 
-const changeClass = (value?: number | null) => {
-  if ((value ?? 0) > 0) return 'profit-up'
-  if ((value ?? 0) < 0) return 'profit-down'
-  return 'profit-flat'
-}
+const changeClass = (value?: number | null) => changeClassValue(value, 'profit')
 </script>
 
 <style scoped>

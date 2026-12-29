@@ -147,7 +147,7 @@
 </template>
 
 <script setup lang="ts">
-import dayjs from 'dayjs'
+import { formatDateTime } from '@/views/finance/stock/utils/format'
 import { ChatMessageApi, type ChatMessageVO } from '@/api/ai/chat/message'
 import {
   StockAiAnalysisApi,
@@ -277,7 +277,6 @@ const elapsedLabel = computed(() => {
   return `${Math.floor(seconds / 60)} 分 ${(seconds % 60).toString().padStart(2, '0')} 秒`
 })
 
-const formatDateTime = (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm:ss')
 
 const updateStatus = (nextStatus: RunStatus, detail = '') => {
   status.value = nextStatus

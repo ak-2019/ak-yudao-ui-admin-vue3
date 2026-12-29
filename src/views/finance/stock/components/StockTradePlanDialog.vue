@@ -433,6 +433,7 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
+import { formatDateTime } from '@/views/finance/stock/utils/format'
 import type { FormInstance, FormRules } from 'element-plus'
 import { StockApi, type FinanceMarket, type StockSearchVO } from '@/api/finance/stock'
 import {
@@ -831,8 +832,7 @@ const deletePlan = async () => {
 
 const isPlanModified = (plan: StockTradePlanVO) =>
   dayjs(plan.planModifiedTime).diff(dayjs(plan.establishedTime), 'second') > 0
-const formatTime = (value?: string | null) =>
-  value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '--'
+const formatTime = (value?: string | null) => formatDateTime(value, 'YYYY-MM-DD HH:mm')
 
 defineExpose({ open })
 </script>

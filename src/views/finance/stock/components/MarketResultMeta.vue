@@ -9,7 +9,7 @@
 </template>
 
 <script setup lang="ts">
-import dayjs from 'dayjs'
+import { formatDateTime } from '@/views/finance/stock/utils/format'
 import { MarketDataStatus } from '@/api/finance/stock'
 
 defineOptions({ name: 'FinanceMarketResultMeta' })
@@ -46,9 +46,6 @@ const statusTagType = computed<'success' | 'warning' | 'danger' | 'info'>(
       UNAVAILABLE: 'danger'
     })[props.result?.status ?? 'UNAVAILABLE'] as 'success' | 'warning' | 'danger' | 'info'
 )
-
-const formatDateTime = (value?: string | null) =>
-  value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '--'
 </script>
 
 <style scoped>

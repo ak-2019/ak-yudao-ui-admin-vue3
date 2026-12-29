@@ -96,6 +96,7 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
+import { formatNumber, formatPrice } from '@/views/finance/stock/utils/format'
 import { financeDateRangeShortcuts } from '@/views/finance/utils/dateShortcuts'
 import {
   MarketDataResult,
@@ -210,11 +211,8 @@ const submitImport = async () => {
 }
 
 const disableFutureDate = (date: Date) => date.getTime() > Date.now()
-const formatPrice = (value: number) => value.toFixed(2)
 const formatVolume = (value?: number | null) =>
-  value === undefined || value === null
-    ? '--'
-    : value.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+  formatNumber(value, { digits: 2, minDigits: 0 })
 const getStatusLabel = (row: StockDailyPriceHistoryItemVO) => {
   if (!row.exists) return '可新增'
   const source = row.existingSource ? sourceLabelMap[row.existingSource] : '未知来源'

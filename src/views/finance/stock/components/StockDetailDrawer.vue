@@ -584,6 +584,7 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
+import { changeClass, formatDateTime, formatPercent, formatPrice } from '@/views/finance/stock/utils/format'
 import {
   filterFinanceDateShortcuts,
   financeDateRangeShortcuts,
@@ -1054,14 +1055,8 @@ const openTradePlan = () => {
   })
 }
 
-const formatPrice = (value?: number | null) =>
-  value === undefined || value === null ? '--' : value.toFixed(2)
-
 const formatSigned = (value: number | null, digits: number) =>
   value === null ? '--' : `${value > 0 ? '+' : ''}${value.toFixed(digits)}`
-
-const formatPercent = (value?: number | null) =>
-  value === undefined || value === null ? '--' : `${value.toFixed(2)}%`
 
 const formatVolume = (value?: number | null) =>
   value === undefined || value === null
@@ -1081,16 +1076,8 @@ const formatLargeAmount = (value?: number | null) => {
   return `${value.toFixed(2)} 元`
 }
 
-const formatDateTime = (value?: string | null) =>
-  value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '--'
-
 const formatReportDate = (value?: string | null) =>
-  value ? dayjs(value).format('YYYY-MM-DD') : '--'
-
-const changeClass = (value?: number | null) => {
-  if (value === undefined || value === null || value === 0) return 'price-flat'
-  return value > 0 ? 'price-up' : 'price-down'
-}
+  formatDateTime(value, 'YYYY-MM-DD')
 
 const resultMessage = <T,>(result?: MarketDataResult<T>) =>
   result?.message || (result?.status === 'UNAVAILABLE' ? '外部数据暂不可用' : '暂无数据')

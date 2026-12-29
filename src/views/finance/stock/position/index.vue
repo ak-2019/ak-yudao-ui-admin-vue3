@@ -885,6 +885,13 @@
 <script setup lang="ts">
 import Decimal from 'decimal.js'
 import dayjs from 'dayjs'
+import {
+  formatDateTime as formatDateTimeValue,
+  formatNumber,
+  formatPercent as formatPercentValue,
+  formatPrice as formatPriceValue,
+  formatQuantity as formatQuantityValue
+} from '@/views/finance/stock/utils/format'
 import { Search } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { FinanceMarket, MarketDataStatus, StockApi, StockTrackVO } from '@/api/finance/stock'
@@ -1606,30 +1613,15 @@ const averageOptional = (values: Array<number | null | undefined>) => {
 const disableFutureDate = (date: Date) => dayjs(date).isAfter(dayjs(), 'day')
 const toNumber = (value?: string | number | null) =>
   value === null || value === undefined || value === '' ? null : Number(value)
-const formatPrice = (value?: number | null) =>
-  value === undefined || value === null ? '--' : Number(value).toFixed(MONEY_PRECISION)
+const formatPrice = (value?: number | null) => formatPriceValue(value, MONEY_PRECISION)
 const formatAmount = (value?: number | null) =>
-  value === undefined || value === null
-    ? '--'
-    : Number(value).toLocaleString('zh-CN', {
-        minimumFractionDigits: MONEY_PRECISION,
-        maximumFractionDigits: MONEY_PRECISION
-      })
+  formatNumber(value, { digits: MONEY_PRECISION, minDigits: MONEY_PRECISION })
 const formatSignedAmount = (value?: number | null) =>
-  value === undefined || value === null
-    ? '--'
-    : `${Number(value) > 0 ? '+' : ''}${formatAmount(Number(value))}`
-const formatPercent = (value?: number | null) =>
-  value === undefined || value === null
-    ? '--'
-    : `${Number(value) > 0 ? '+' : ''}${Number(value).toFixed(2)}%`
-const formatQuantity = (value?: number | null) =>
-  value === undefined || value === null
-    ? '--'
-    : Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 4 })
-const formatDateTime = (value?: string | null) =>
-  value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '--'
-const formatShortDateTime = (value: string) => dayjs(value).format('MM-DD HH:mm')
+  formatNumber(value, { digits: MONEY_PRECISION, minDigits: MONEY_PRECISION, sign: true })
+const formatPercent = (value?: number | null) => formatPercentValue(value, { sign: true })
+const formatQuantity = (value?: number | null) => formatQuantityValue(value)
+const formatDateTime = (value?: string | null) => formatDateTimeValue(value)
+const formatShortDateTime = (value: string) => formatDateTimeValue(value, 'MM-DD HH:mm')
 const formatTradeTime = (value?: string | null) => (value ? value.slice(0, 8) : '--')
 const formatDays = (value?: number | null) =>
   value === undefined || value === null ? '--' : `${Number(value).toFixed(1)} 天`

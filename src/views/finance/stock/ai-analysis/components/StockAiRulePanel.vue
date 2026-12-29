@@ -506,6 +506,7 @@
 
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
+import { formatPercent } from '@/views/finance/stock/utils/format'
 import {
   StockReviewRuleApi,
   type StockReviewRuleExecutionStatus,
@@ -1206,8 +1207,6 @@ const structuredRuleText = (rule: StockReviewRuleVO) =>
         rule.thresholdValue ?? undefined
       )
     : ''
-const formatPercent = (value: number | null | undefined) =>
-  value === null || value === undefined ? '--' : `${Number(value).toFixed(2)}%`
 
 onMounted(loadAll)
 

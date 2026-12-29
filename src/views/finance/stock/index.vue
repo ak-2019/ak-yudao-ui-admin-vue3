@@ -572,6 +572,7 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
+import { changeClass, formatDateTime, formatPercent, formatPrice } from './utils/format'
 import Sortable from 'sortablejs'
 import { checkPermi } from '@/utils/permission'
 import { financeDateRangeShortcuts } from '@/views/finance/utils/dateShortcuts'
@@ -1722,20 +1723,6 @@ const handleBatchUpdated = async (changedTrackIds?: number[]) => {
     getList(),
     changedTrackIds?.length ? detailRef.value?.refreshDailyData(changedTrackIds) : undefined
   ])
-}
-
-const formatPrice = (value?: number | null) =>
-  value === undefined || value === null ? '--' : value.toFixed(2)
-
-const formatPercent = (value?: number | null) =>
-  value === undefined || value === null ? '--' : `${value.toFixed(2)}%`
-
-const formatDateTime = (value?: string | null) =>
-  value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '--'
-
-const changeClass = (value?: number | null) => {
-  if (value === undefined || value === null || value === 0) return 'price-flat'
-  return value > 0 ? 'price-up' : 'price-down'
 }
 
 const statusLabel = (status?: MarketDataStatus) =>

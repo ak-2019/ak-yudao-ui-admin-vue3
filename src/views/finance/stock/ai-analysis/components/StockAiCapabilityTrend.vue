@@ -171,6 +171,7 @@ import type { EChartsOption } from 'echarts'
 import type { ECElementEvent } from 'echarts/core'
 import { Echart } from '@/components/echart'
 import { financeChartPalette, financeColor } from '@/views/finance/stock/theme'
+import { formatPercent as formatPercentValue } from '@/views/finance/stock/utils/format'
 import {
   StockAiAnalysisApi,
   type StockAiBehaviorPatternVO,
@@ -255,8 +256,7 @@ const openPattern = (item: StockAiBehaviorPatternVO) => {
 
 const formatScore = (value: number | null | undefined) =>
   value === null || value === undefined ? '--' : Number(value).toFixed(1)
-const formatPercent = (value: number | null | undefined) =>
-  value === null || value === undefined ? '--' : `${Number(value).toFixed(2)}%`
+const formatPercent = (value: number | null | undefined) => formatPercentValue(value)
 const formatRatio = (value: number | null | undefined) =>
   value === null || value === undefined ? '--' : `${(Number(value) * 100).toFixed(1)}%`
 const changeClass = (value: number | null | undefined) => ({

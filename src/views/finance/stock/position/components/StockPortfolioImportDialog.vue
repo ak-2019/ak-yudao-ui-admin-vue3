@@ -109,7 +109,7 @@
 </template>
 
 <script setup lang="ts">
-import dayjs from 'dayjs'
+import { formatDateTime } from '@/views/finance/stock/utils/format'
 import type { UploadInstance, UploadUserFile } from 'element-plus'
 import type {
   StockPortfolioImportMode,
@@ -186,7 +186,6 @@ const submit = async () => {
 }
 
 const handleExceed = () => message.warning('每次只能导入一个 Excel 文件')
-const formatDateTime = (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm:ss')
 
 defineExpose({ open })
 </script>

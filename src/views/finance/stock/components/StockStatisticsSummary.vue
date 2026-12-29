@@ -45,6 +45,8 @@
 </template>
 
 <script setup lang="ts">
+import { changeClass, formatPercent as formatPercentValue } from '@/views/finance/stock/utils/format'
+
 defineProps<{
   winRate?: number | null
   sampleCount: number
@@ -59,16 +61,7 @@ defineProps<{
   quoteIssueCount: number
 }>()
 
-const changeClass = (value?: number | null) => {
-  if ((value ?? 0) > 0) return 'price-up'
-  if ((value ?? 0) < 0) return 'price-down'
-  return 'price-flat'
-}
-
-const formatPercent = (value?: number | null) =>
-  value === undefined || value === null
-    ? '--'
-    : `${Number(value) > 0 ? '+' : ''}${Number(value).toFixed(2)}%`
+const formatPercent = (value?: number | null) => formatPercentValue(value, { sign: true })
 </script>
 
 <style scoped>
