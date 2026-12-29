@@ -579,10 +579,10 @@ const handleSortChange = ({
   prop,
   order
 }: {
-  prop: string
+  prop: string | null
   order: 'ascending' | 'descending' | null
 }) => {
-  query.sortField = order ? prop : undefined
+  query.sortField = order && prop ? prop : undefined
   query.sortOrder = order ?? undefined
   query.pageNo = 1
   loadData()

@@ -649,7 +649,7 @@ type SortOrder = 'ascending' | 'descending' | null
 type SortValue = number | string | null | undefined
 
 interface TableSortChange {
-  prop: string
+  prop: string | null
   order: SortOrder
 }
 
@@ -1587,7 +1587,7 @@ const stockRowClassName = ({ row }: { row: StockTrackRow }) => {
 }
 
 const handleSortChange = ({ prop, order }: TableSortChange) => {
-  sortState.prop = prop in sortValueGetters ? (prop as SortKey) : null
+  sortState.prop = prop && prop in sortValueGetters ? (prop as SortKey) : null
   sortState.order = order
 }
 

@@ -925,7 +925,7 @@ type SortValue = number | string | null | undefined
 type QuoteState = MarketDataStatus | 'SNAPSHOT' | 'NOT_TRACKED' | 'NOT_LOADED'
 
 interface SortChange {
-  prop: string
+  prop: string | null
   order: SortOrder
 }
 
@@ -1545,10 +1545,11 @@ const openTradePlan = (row: PositionRow) => {
   })
 }
 const handlePositionSort = ({ prop, order }: SortChange) =>
-  Object.assign(positionSort, { prop, order })
-const handleClosedSort = ({ prop, order }: SortChange) => Object.assign(closedSort, { prop, order })
+  Object.assign(positionSort, { prop: prop ?? '', order })
+const handleClosedSort = ({ prop, order }: SortChange) =>
+  Object.assign(closedSort, { prop: prop ?? '', order })
 const handleTradeSort = ({ prop, order }: SortChange) => {
-  tradeQuery.sortField = order ? prop : undefined
+  tradeQuery.sortField = order && prop ? prop : undefined
   tradeQuery.sortOrder = order ?? undefined
   tradeQuery.pageNo = 1
   loadTrades()

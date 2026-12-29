@@ -1083,7 +1083,7 @@ const handleDistributionClick = (event: ECElementEvent) => {
   if (bucket) openDetail(`收益分布 ${bucket.label}`, bucket.trackIds)
 }
 
-const handleDetailSortChange = ({ prop, order }: DetailSort) => {
+const handleDetailSortChange = ({ prop, order }: { prop: string | null; order: SortOrder }) => {
   detailSort.value = { prop: prop || '', order }
 }
 

@@ -1589,18 +1589,20 @@ const copyAiInput = async () => {
 
 const downloadReport = () => {
   const date = session.value?.endDate || new Date().toISOString().slice(0, 10)
-  download.markdown(
+  download.file(
     new Blob([reportContent.value], { type: 'text/markdown;charset=utf-8' }),
-    `股票操作-${analysisScopeLabel.value}-${periodLabel.value}-${date}.md`
+    `股票操作-${analysisScopeLabel.value}-${periodLabel.value}-${date}.md`,
+    'text/markdown'
   )
 }
 
 const downloadAiInput = () => {
   if (!aiInputContext.value) return
   const date = session.value?.endDate || new Date().toISOString().slice(0, 10)
-  download.markdown(
+  download.file(
     new Blob([aiInputContext.value], { type: 'text/markdown;charset=utf-8' }),
-    `股票操作AI输入数据-${analysisScopeLabel.value}-${periodLabel.value}-${date}.md`
+    `股票操作AI输入数据-${analysisScopeLabel.value}-${periodLabel.value}-${date}.md`,
+    'text/markdown'
   )
 }
 

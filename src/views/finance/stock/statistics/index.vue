@@ -1117,11 +1117,11 @@ const openSnapshotDetail = async (snapshotDate: string, statisticsType: StockSta
   }
 }
 
-const handleDetailSortChange = ({ prop, order }: DetailSort) => {
+const handleDetailSortChange = ({ prop, order }: { prop: string | null; order: SortOrder }) => {
   detailSort.value = { prop: prop || '', order }
 }
 
-const handleTrendSortChange = ({ prop, order }: TrendSort) => {
+const handleTrendSortChange = ({ prop, order }: { prop: string | null; order: SortOrder }) => {
   trendSort.value = { prop: prop || '', order }
 }
 
