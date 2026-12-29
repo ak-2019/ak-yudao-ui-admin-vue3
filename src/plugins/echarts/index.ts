@@ -2,17 +2,22 @@ import * as echarts from 'echarts/core'
 
 import {
   BarChart,
+  EffectScatterChart,
   FunnelChart,
   GaugeChart,
+  HeatmapChart,
   LineChart,
+  LinesChart,
   MapChart,
   PictorialBarChart,
   PieChart,
-  RadarChart
+  RadarChart,
+  ScatterChart
 } from 'echarts/charts'
 
 import {
   AriaComponent,
+  DatasetComponent,
   DataZoomComponent,
   GridComponent,
   LegendComponent,
@@ -31,6 +36,7 @@ echarts.use([
   TitleComponent,
   TooltipComponent,
   ToolboxComponent,
+  DatasetComponent,
   DataZoomComponent,
   GridComponent,
   PolarComponent,
@@ -45,7 +51,12 @@ echarts.use([
   PictorialBarChart,
   RadarChart,
   GaugeChart,
-  FunnelChart
+  FunnelChart,
+  // AJ 大屏用到：散点、涟漪散点、路线（地图组件）、热力图
+  ScatterChart,
+  EffectScatterChart,
+  LinesChart,
+  HeatmapChart
 ])
 
 export default echarts

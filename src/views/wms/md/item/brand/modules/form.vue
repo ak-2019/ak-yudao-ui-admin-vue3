@@ -1,0 +1,109 @@
+<!-- 商品品牌新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { WmsItemBrandSaveReqVO } from '@/api/wms/md/item/brand'
+
+import { createItemBrand, getItemBrand, updateItemBrand } from '@/api/wms/md/item/brand'
+import { generateWmsCode } from '@/views/wms/utils'
+
+defineOptions({ name: 'WmsItemBrandForm' })
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}商品品牌`)
+const formLoading = ref(false)
+const defaultData: Partial<WmsItemBrandSaveReqVO> = {
+  id: undefined,
+  code: undefined,
+  name: undefined
+}
+const formData = ref<Partial<WmsItemBrandSaveReqVO>>({ ...defaultData })
+const formRules = reactive<FormRules<WmsItemBrandSaveReqVO>>({
+  code: [{ required: true, message: '品牌编号不能为空', trigger: 'blur' }],
+  name: [{ required: true, message: '品牌名称不能为空', trigger: 'blur' }]
+})
+const formRef = ref<FormInstance>()
+
+/** 打开表单 */
+async function open(id?: number) {
+  dialogVisible.value = true
+  resetForm()
+  if (!id) {
+    return
+  }
+  formData.value.id = id
+  formLoading.value = true
+  try {
+    formData.value = await getItemBrand(id)
+  } catch (error) {
+    dialogVisible.value = false
+    throw error
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    const data = formData.value as WmsItemBrandSaveReqVO
+    if (formData.value.id) {
+      await updateItemBrand(data)
+    } else {
+      await createItemBrand(data)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = { ...defaultData }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :title="title">
+    <ElForm
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="100px"
+    >
+      <ElFormItem label="品牌编号" prop="code">
+        <ElInput v-model="formData.code" maxlength="20" placeholder="请输入品牌编号">
+          <template #append>
+            <ElButton @click="formData.code = generateWmsCode('B')">生成</ElButton>
+          </template>
+        </ElInput>
+      </ElFormItem>
+      <ElFormItem label="品牌名称" prop="name">
+        <ElInput v-model="formData.name" maxlength="30" placeholder="请输入品牌名称" />
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

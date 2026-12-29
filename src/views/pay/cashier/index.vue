@@ -1,153 +1,39 @@
-<template>
-  <!-- 支付信息 -->
-  <el-card v-loading="loading">
-    <el-descriptions title="支付信息" :column="3" border>
-      <el-descriptions-item label="支付单号">{{ payOrder.id }}</el-descriptions-item>
-      <el-descriptions-item label="商品标题">{{ payOrder.subject }}</el-descriptions-item>
-      <el-descriptions-item label="商品内容">{{ payOrder.body }}</el-descriptions-item>
-      <el-descriptions-item label="支付金额">
-        ￥{{ (payOrder.price / 100.0).toFixed(2) }}
-      </el-descriptions-item>
-      <el-descriptions-item label="创建时间">
-        {{ formatDate(payOrder.createTime) }}
-      </el-descriptions-item>
-      <el-descriptions-item label="过期时间">
-        {{ formatDate(payOrder.expireTime) }}
-      </el-descriptions-item>
-    </el-descriptions>
-  </el-card>
-
-  <!-- 支付选择框 -->
-  <el-card style="margin-top: 10px" v-loading="submitLoading" element-loading-text="提交支付中...">
-    <!-- 支付宝 -->
-    <el-descriptions title="选择支付宝支付" />
-    <div class="pay-channel-container">
-      <div
-        class="box"
-        v-for="channel in channelsAlipay"
-        :key="channel.code"
-        @click="submit(channel.code)"
-      >
-        <img :src="channel.icon" />
-        <div class="title">{{ channel.name }}</div>
-      </div>
-    </div>
-    <!-- 微信支付 -->
-    <el-descriptions title="选择微信支付" style="margin-top: 20px" />
-    <div class="pay-channel-container">
-      <div
-        class="box"
-        v-for="channel in channelsWechat"
-        :key="channel.code"
-        @click="submit(channel.code)"
-      >
-        <img :src="channel.icon" />
-        <div class="title">{{ channel.name }}</div>
-      </div>
-    </div>
-    <!-- 其它支付 -->
-    <el-descriptions title="选择其它支付" style="margin-top: 20px" />
-    <div class="pay-channel-container">
-      <div
-        class="box"
-        v-for="channel in channelsMock"
-        :key="channel.code"
-        @click="submit(channel.code)"
-      >
-        <img :src="channel.icon" />
-        <div class="title">{{ channel.name }}</div>
-      </div>
-    </div>
-  </el-card>
-
-  <!-- 展示形式：二维码 URL -->
-  <Dialog
-    :title="qrCode.title"
-    v-model="qrCode.visible"
-    width="350px"
-    append-to-body
-    :close-on-press-escape="false"
-  >
-    <Qrcode :text="qrCode.url" :width="310" />
-  </Dialog>
-
-  <!-- 展示形式：BarCode 条形码 -->
-  <Dialog
-    :title="barCode.title"
-    v-model="barCode.visible"
-    width="500px"
-    append-to-body
-    :close-on-press-escape="false"
-  >
-    <el-form ref="form" label-width="80px">
-      <el-row>
-        <el-col :span="24">
-          <el-form-item label="条形码" prop="name">
-            <el-input v-model="barCode.value" placeholder="请输入条形码" required />
-          </el-form-item>
-        </el-col>
-        <el-col :span="24">
-          <div style="text-align: right">
-            或使用
-            <el-link
-              type="danger"
-              target="_blank"
-              href="https://baike.baidu.com/item/条码支付/10711903"
-            >
-              (扫码枪/扫码盒)
-            </el-link>
-            扫码
-          </div>
-        </el-col>
-      </el-row>
-    </el-form>
-    <template #footer>
-      <el-button
-        type="primary"
-        @click="submit0(barCode.channelCode)"
-        :disabled="barCode.value.length === 0"
-      >
-        确认支付
-      </el-button>
-      <el-button @click="barCode.visible = false">取 消</el-button>
-    </template>
-  </Dialog>
-</template>
-
+<!-- 支付收银台页 -->
 <script lang="ts" setup>
-import { parseId } from '@/utils/id'
+import type { PayOrderRespVO, PayOrderSubmitReqVO, PayOrderSubmitRespVO } from '@/api/pay/order'
 
-import { Qrcode } from '@/components/Qrcode'
-import * as PayOrderApi from '@/api/pay/order'
-import { PayChannelEnum, PayDisplayModeEnum, PayOrderStatusEnum } from '@/utils/constants'
-import { formatDate } from '@/utils/formatTime'
+import { getOrder, submitOrder } from '@/api/pay/order'
+import { Qrcode } from '@/components/qrcode'
 import { useTagsViewStore } from '@/store/modules/tagsView'
+import { PayChannelEnum, PayDisplayModeEnum, PayOrderStatusEnum } from '@/utils/constants'
+import { formatDateTime } from '@/utils/date'
+import { formatFenToYuan, parseId } from '@/utils'
 
 // 导入图标
-import svg_alipay_pc from '@/assets/svgs/pay/icon/alipay_pc.svg'
-import svg_alipay_wap from '@/assets/svgs/pay/icon/alipay_wap.svg'
-import svg_alipay_app from '@/assets/svgs/pay/icon/alipay_app.svg'
-import svg_alipay_qr from '@/assets/svgs/pay/icon/alipay_qr.svg'
-import svg_alipay_bar from '@/assets/svgs/pay/icon/alipay_bar.svg'
-import svg_wx_pub from '@/assets/svgs/pay/icon/wx_pub.svg'
-import svg_wx_lite from '@/assets/svgs/pay/icon/wx_lite.svg'
-import svg_wx_app from '@/assets/svgs/pay/icon/wx_app.svg'
-import svg_wx_native from '@/assets/svgs/pay/icon/wx_native.svg'
-import svg_wx_bar from '@/assets/svgs/pay/icon/wx_bar.svg'
-import svg_wallet from '@/assets/svgs/pay/icon/wallet.svg'
-import svg_mock from '@/assets/svgs/pay/icon/mock.svg'
+import svg_alipay_pc from '@/assets/pay/alipay-pc.svg'
+import svg_alipay_wap from '@/assets/pay/alipay-wap.svg'
+import svg_alipay_app from '@/assets/pay/alipay-app.svg'
+import svg_alipay_qr from '@/assets/pay/alipay-qr.svg'
+import svg_alipay_bar from '@/assets/pay/alipay-bar.svg'
+import svg_wx_pub from '@/assets/pay/wx-pub.svg'
+import svg_wx_lite from '@/assets/pay/wx-lite.svg'
+import svg_wx_app from '@/assets/pay/wx-app.svg'
+import svg_wx_native from '@/assets/pay/wx-native.svg'
+import svg_wx_bar from '@/assets/pay/wx-bar.svg'
+import svg_wallet from '@/assets/pay/wallet.svg'
+import svg_mock from '@/assets/pay/mock.svg'
 
 defineOptions({ name: 'PayCashier' })
 
-const message = useMessage() // 消息弹窗
-const route = useRoute() // 路由
-const { push, currentRoute } = useRouter() // 路由
-const { delView } = useTagsViewStore() // 视图操作
+const message = useMessage()
+const route = useRoute()
+const { push, currentRoute } = useRouter()
+const { delView } = useTagsViewStore()
 
 const id = ref<number>() // 支付单号
 const returnUrl = ref<string | undefined>(undefined) // 支付完的回调地址
-const loading = ref(false) // 支付信息的 loading
-const payOrder = ref<PayOrderApi.OrderVO>({} as PayOrderApi.OrderVO) // 支付信息
+const loading = ref(false)
+const payOrder = ref<Partial<PayOrderRespVO>>({})
 const channelsAlipay = [
   {
     name: '支付宝 PC 网站支付',
@@ -215,7 +101,7 @@ const channelsMock = [
   }
 ]
 
-const submitLoading = ref(false) // 提交支付的 loading
+const submitLoading = ref(false)
 const interval = ref<any>(undefined) // 定时任务，轮询是否完成支付
 const qrCode = ref({
   // 展示形式：二维码
@@ -232,14 +118,14 @@ const barCode = ref({
 })
 
 /** 获得支付信息 */
-const getDetail = async () => {
+async function getDetail() {
   // 1.1 未传递订单编号
   if (!id.value) {
     message.error('未传递支付单号，无法查看对应的支付信息')
     goReturnUrl('cancel')
     return
   }
-  const data = await PayOrderApi.getOrder(id.value, true)
+  const data = await getOrder(id.value, true)
   // 1.2 无法查询到支付信息
   if (!data) {
     message.error('支付订单不存在，请检查！')
@@ -261,7 +147,7 @@ const getDetail = async () => {
 }
 
 /** 提交支付 */
-const submit = (channelCode) => {
+function submit(channelCode: string) {
   // 条形码支付，需要特殊处理
   if (channelCode === PayChannelEnum.ALIPAY_BAR.code) {
     barCode.value = {
@@ -296,7 +182,8 @@ const submit = (channelCode) => {
   submit0(channelCode)
 }
 
-const submit0 = async (channelCode) => {
+/** 提交支付请求 */
+async function submit0(channelCode: string) {
   submitLoading.value = true
   try {
     const formData = {
@@ -305,7 +192,7 @@ const submit0 = async (channelCode) => {
       returnUrl: location.href, // 支付成功后，支付渠道跳转回当前页；再由当前页，跳转回 {@link returnUrl} 对应的地址
       ...buildSubmitParam(channelCode)
     }
-    const data = await PayOrderApi.submitOrder(formData)
+    const data = await submitOrder(formData as PayOrderSubmitReqVO)
     // 直接返回已支付的情况，例如说扫码支付
     if (data.status === PayOrderStatusEnum.SUCCESS.status) {
       clearQueryInterval()
@@ -331,7 +218,7 @@ const submit0 = async (channelCode) => {
 }
 
 /** 构建提交支付的额外参数 */
-const buildSubmitParam = (channelCode) => {
+function buildSubmitParam(channelCode: string) {
   // ① 支付宝 BarCode 支付时，需要传递 authCode 条形码
   if (channelCode === PayChannelEnum.ALIPAY_BAR.code) {
     return {
@@ -352,13 +239,13 @@ const buildSubmitParam = (channelCode) => {
 }
 
 /** 提交支付后，URL 的展示形式 */
-const displayUrl = (_channelCode, data) => {
+function displayUrl(_channelCode: string, data: PayOrderSubmitRespVO) {
   location.href = data.displayContent
   submitLoading.value = false
 }
 
 /** 提交支付后（扫码支付） */
-const displayQrCode = (channelCode, data) => {
+function displayQrCode(channelCode: string, data: PayOrderSubmitRespVO) {
   let title = '请使用手机浏览器“扫一扫”'
   if (channelCode === PayChannelEnum.ALIPAY_WAP.code) {
     // 考虑到 WAP 测试，所以引导手机浏览器搞
@@ -376,7 +263,7 @@ const displayQrCode = (channelCode, data) => {
 }
 
 /** 提交支付后（App） */
-const displayApp = (channelCode) => {
+function displayApp(channelCode: string) {
   if (channelCode === PayChannelEnum.ALIPAY_APP.code) {
     message.error('支付宝 App 支付：无法在网页支付！')
   }
@@ -387,7 +274,7 @@ const displayApp = (channelCode) => {
 }
 
 /** 轮询查询任务 */
-const createQueryInterval = () => {
+function createQueryInterval() {
   if (interval.value) {
     return
   }
@@ -395,7 +282,7 @@ const createQueryInterval = () => {
     if (!id.value) {
       return
     }
-    const data = await PayOrderApi.getOrder(id.value)
+    const data = await getOrder(id.value)
     // 已支付
     if (data.status === PayOrderStatusEnum.SUCCESS.status) {
       clearQueryInterval()
@@ -412,7 +299,7 @@ const createQueryInterval = () => {
 }
 
 /** 清空查询任务 */
-const clearQueryInterval = () => {
+function clearQueryInterval() {
   // 清空各种弹窗
   qrCode.value = {
     title: '',
@@ -432,7 +319,7 @@ const clearQueryInterval = () => {
  *                  ② cancel：取消支付
  *                  ③ close：支付已关闭
  */
-const goReturnUrl = (payResult) => {
+function goReturnUrl(payResult: string) {
   // 清理任务
   clearQueryInterval()
 
@@ -468,11 +355,125 @@ onMounted(() => {
   getDetail()
 })
 
-/** 销毁 */
-onBeforeUnmount(() => {
-  clearQueryInterval()
-})
+/** 卸载 */
+onBeforeUnmount(clearQueryInterval)
 </script>
+
+<template>
+  <!-- 支付信息 -->
+  <ElCard v-loading="loading">
+    <ElDescriptions title="支付信息" :column="3" border>
+      <ElDescriptionsItem label="支付单号">{{ payOrder.id }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="商品标题">{{ payOrder.subject }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="商品内容">{{ payOrder.body }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="支付金额">
+        ￥{{ formatFenToYuan(payOrder.price) }}
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="创建时间">
+        {{ formatDateTime(payOrder.createTime) }}
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="过期时间">
+        {{ formatDateTime(payOrder.expireTime) }}
+      </ElDescriptionsItem>
+    </ElDescriptions>
+  </ElCard>
+
+  <!-- 支付选择框 -->
+  <ElCard style="margin-top: 10px" v-loading="submitLoading" element-loading-text="提交支付中...">
+    <!-- 支付宝 -->
+    <ElDescriptions title="选择支付宝支付" />
+    <div class="pay-channel-container">
+      <div
+        class="box"
+        v-for="channel in channelsAlipay"
+        :key="channel.code"
+        @click="submit(channel.code)"
+      >
+        <img :src="channel.icon" />
+        <div class="title">{{ channel.name }}</div>
+      </div>
+    </div>
+    <!-- 微信支付 -->
+    <ElDescriptions title="选择微信支付" style="margin-top: 20px" />
+    <div class="pay-channel-container">
+      <div
+        class="box"
+        v-for="channel in channelsWechat"
+        :key="channel.code"
+        @click="submit(channel.code)"
+      >
+        <img :src="channel.icon" />
+        <div class="title">{{ channel.name }}</div>
+      </div>
+    </div>
+    <!-- 其它支付 -->
+    <ElDescriptions title="选择其它支付" style="margin-top: 20px" />
+    <div class="pay-channel-container">
+      <div
+        class="box"
+        v-for="channel in channelsMock"
+        :key="channel.code"
+        @click="submit(channel.code)"
+      >
+        <img :src="channel.icon" />
+        <div class="title">{{ channel.name }}</div>
+      </div>
+    </div>
+  </ElCard>
+
+  <!-- 展示形式：二维码 URL -->
+  <Dialog
+    :title="qrCode.title"
+    v-model="qrCode.visible"
+    width="350px"
+    append-to-body
+    :close-on-press-escape="false"
+  >
+    <Qrcode :text="qrCode.url" :width="310" />
+  </Dialog>
+
+  <!-- 展示形式：BarCode 条形码 -->
+  <Dialog
+    :title="barCode.title"
+    v-model="barCode.visible"
+    width="500px"
+    append-to-body
+    :close-on-press-escape="false"
+  >
+    <ElForm ref="form" label-width="80px">
+      <ElRow>
+        <ElCol :span="24">
+          <ElFormItem label="条形码" prop="name">
+            <ElInput v-model="barCode.value" placeholder="请输入条形码" required />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="24">
+          <div style="text-align: right">
+            或使用
+            <ElLink
+              type="danger"
+              target="_blank"
+              href="https://baike.baidu.com/item/条码支付/10711903"
+            >
+              (扫码枪/扫码盒)
+            </ElLink>
+            扫码
+          </div>
+        </ElCol>
+      </ElRow>
+    </ElForm>
+    <template #footer>
+      <ElButton
+        type="primary"
+        @click="submit0(barCode.channelCode)"
+        :disabled="barCode.value.length === 0"
+      >
+        确认支付
+      </ElButton>
+      <ElButton @click="barCode.visible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>
 
 <style lang="scss" scoped>
 .pay-channel-container {

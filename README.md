@@ -9,7 +9,8 @@
 
 ## 🐶 新手必读
 
-* nodejs >= 20.19.0 && pnpm >= 10.28.0 (强制使用pnpm，版本由 packageManager 指定为 pnpm@10.28.0)
+* nodejs ^22.22.1 || >=24.11.0（最低 Node 22.22.1，推荐 `.nvmrc` / `.node-version` 中的 22.22.1，可 `nvm use`；本轮实测 Node 22.22.1、24.17.0，其它版本按 engines 范围选择）&& pnpm >= 10.28.0 (强制使用pnpm，版本由 packageManager 指定为 pnpm@10.28.0)
+* 可选开发容器：`docker compose -f docker-compose.dev.yaml up --build`，依赖默认从 npm 官方 registry 安装；如需公开镜像可加 `PNPM_REGISTRY`，例如 `PNPM_REGISTRY=https://registry.npmmirror.com docker compose -f docker-compose.dev.yaml up --build`
 * 演示地址【Vue3 + element-plus】：<http://dashboard-vue3.yudao.iocoder.cn>
 * 演示地址【Vue3 + vben5.0(ant-design-vue)】：<http://dashboard-vben.yudao.iocoder.cn>
 * 演示地址【Vue2 + element-ui】：<http://dashboard.yudao.iocoder.cn>
@@ -48,7 +49,7 @@
 | [vue-router](https://router.vuejs.org/)                              | Vue 路由           | 4.2.5  |
 | [unocss](https://uno.antfu.me/)                                      | 原子 css           | 0.57.4 |
 | [iconify](https://icon-sets.iconify.design/)                         | 在线图标库            | 3.1.1  |
-| [wangeditor](https://www.wangeditor.com/)                            | 富文本编辑器           | 5.1.23 |
+| [TinyMCE](https://www.tiny.cloud/docs/tinymce/latest/)             | 富文本编辑器           | 7.9.3  |
 
 ## 开发工具
 
@@ -103,7 +104,7 @@ $env:VITE_USE_BUNDLE_ANALYZER='true'; pnpm build:prod; Remove-Item Env:VITE_USE_
 
 * 通用模块（必选）：系统功能、基础设施
 * 通用模块（可选）：工作流程、支付系统、数据报表、会员中心
-* 业务系统（按需）：Mall 电子商城、ERP 企业资源计划系统、WMS 仓库管理系统、CRM 客户关系管理、CMS 内容管理系统、MES 执行制造系统、HRM 人力资源管理、FMS 财务管理、PMS 项目管理、OA 办公自动化、AI 大模型平台、IoT 物联网系统、IM 即时通讯系统、Mobile 手机移动端、Report 数据大屏
+* 业务系统（按需）：Mall 电子商城、ERP 企业资源计划系统、WMS 仓库管理系统、CRM 客户关系管理、CMS 内容管理系统、MES 执行制造系统、HRM 人力资源管理、FMS 财务管理、PMS 项目管理、OA 办公自动化、AI Agent 平台、IoT 物联网系统、IM 即时通讯系统、Mobile 手机移动端、Report 数据大屏
 
 ### 系统功能
 
@@ -308,13 +309,17 @@ $env:VITE_USE_BUNDLE_ANALYZER='true'; pnpm build:prod; Remove-Item Env:VITE_USE_
 
 ![预览图](/.image/common/oa-preview.png)
 
-### AI 大模型
+### AI Agent 平台
 
 演示地址：<https://doc.iocoder.cn/ai-preview/>
 
-![功能图](/.image/common/ai-feature.png)
+技术架构：AI Agent 可选用 Spring AI、LangChain4j 或 AgentScope，AI 工作流统一基于 LangGraph4j 构建。
 
-![功能图](/.image/common/ai-preview.gif)
+![AI Agent 平台功能图](/.image/common/ai-feature.png)
+
+| AI Agent | AI 工作流 | AI 创意坊 |
+| :---: | :---: | :---: |
+| [![Agent 能力配置](/.image/common/ai-agent.png)](/.image/common/ai-agent.png) | [![工作流画布编排](/.image/common/ai-workflow.png)](/.image/common/ai-workflow.png) | [![短剧制作画布](/.image/common/ai-drama.png)](/.image/common/ai-drama.png) |
 
 ### IoT 物联网
 

@@ -1,107 +1,48 @@
-<template>
-  <ContentWrap v-loading="formLoading">
-    <div class="mb-28px flex items-center justify-between">
-      <div class="flex min-w-0 items-center">
-        <Icon icon="ep:arrow-left" class="mr-10px cursor-pointer" @click="close" />
-        <span class="truncate text-16px font-600" :title="pageTitle">{{ pageTitle }}</span>
-      </div>
-      <div>
-        <el-button @click="close">返 回</el-button>
-        <el-button v-if="currentStep > 0" :disabled="formLoading" @click="handlePreviousStep">
-          上一步
-        </el-button>
-        <el-button
-          v-if="currentStep < steps.length - 1"
-          :disabled="formLoading"
-          type="primary"
-          @click="handleNextStep"
-        >
-          下一步
-        </el-button>
-        <el-button
-          v-else-if="planEditable"
-          :loading="formLoading"
-          type="primary"
-          @click="submitForm"
-        >
-          保 存
-        </el-button>
-      </div>
-    </div>
-
-    <el-steps :active="currentStep" align-center class="mx-auto mb-32px max-w-900px">
-      <el-step
-        v-for="(step, index) in steps"
-        :key="step.title"
-        :title="step.title"
-        class="cursor-pointer"
-        @click="handleStepClick(index)"
-      />
-    </el-steps>
-
-    <el-form
-      ref="formRef"
-      :disabled="!planEditable"
-      :model="formData"
-      :rules="formRules"
-      label-width="128px"
-    >
-      <PerformancePlanBasicForm
-        v-show="currentStep === 0"
-        v-model="formData"
-        v-model:custom-date-range="customDateRange"
-      />
-      <PerformancePlanIndicatorForm
-        v-show="currentStep === 1"
-        ref="indicatorFormRef"
-        v-model="formData"
-        :disabled="!planEditable"
-      />
-      <PerformancePlanProcessForm
-        v-show="currentStep === 2"
-        v-model="formData"
-        :disabled="!planEditable"
-      />
-      <PerformancePlanResultForm
-        v-show="currentStep === 3"
-        ref="resultFormRef"
-        v-model="formData"
-        :disabled="!planEditable"
-        :result-template-list="resultTemplateList"
-      />
-    </el-form>
-  </ContentWrap>
-</template>
-
+<!-- KPI 考核新增和编辑表单 -->
 <script lang="ts" setup>
-import { isPositiveId, parseId } from '@/utils/id'
+import type { FormInstance, FormRules } from 'element-plus'
+import type { HrmPerformanceResultTemplateRespVO } from '@/api/hrm/performance/config/result-template'
+import type {
+  HrmPerformancePlanRespVO,
+  HrmPerformancePlanSaveReqVO,
+  PerformanceHandlerStageVO,
+  PerformanceReviewStageVO,
+  PerformanceScopeVO
+} from '@/api/hrm/performance/plan'
 
 import dayjs from 'dayjs'
-import type { FormInstance, FormRules } from 'element-plus'
+
+import { isPositiveId, parseId } from '@/utils'
 import { useTagsViewStore } from '@/store/modules/tagsView'
-import { CommonStatusEnum } from '@/utils/constants'
-import * as PerformanceResultTemplateApi from '@/api/hrm/performance/config/result-template'
-import * as PerformancePlanApi from '@/api/hrm/performance/plan'
-import { createDefaultAssessmentConfig } from '@/views/hrm/utils/performance'
 import {
-  HrmPerformanceCycleType,
+  CommonStatusEnum,
   HrmPerformanceAppealTimeoutAction,
+  HrmPerformanceCycleType,
   HrmPerformancePlanScopeType,
   HrmPerformancePlanStatus,
   HrmPerformanceQuotaSettingType,
   HrmPerformanceRaterType,
   HrmPerformanceReviewScoringType,
   HrmPerformanceReviewVisibleContent
-} from '@/views/hrm/utils/constants'
-import PerformancePlanBasicForm from './PerformancePlanBasicForm.vue'
-import PerformancePlanIndicatorForm from './PerformancePlanIndicatorForm.vue'
-import PerformancePlanProcessForm from './PerformancePlanProcessForm.vue'
-import PerformancePlanResultForm from './PerformancePlanResultForm.vue'
-import { formatHrmPerformanceReviewStageName } from '@/views/hrm/utils/format'
+} from '@/utils/constants'
+import { getSimplePerformanceResultTemplateList } from '@/api/hrm/performance/config/result-template'
+import {
+  createPerformancePlan,
+  getPerformancePlan,
+  updatePerformancePlan
+} from '@/api/hrm/performance/plan'
+import {
+  createDefaultAssessmentConfig,
+  formatHrmPerformanceReviewStageName
+} from '@/views/hrm/utils'
+
+import PerformancePlanBasicForm from './modules/performance-plan-basic-form.vue'
+import PerformancePlanIndicatorForm from './modules/performance-plan-indicator-form.vue'
+import PerformancePlanProcessForm from './modules/performance-plan-process-form.vue'
+import PerformancePlanResultForm from './modules/performance-plan-result-form.vue'
 
 defineOptions({ name: 'HrmPerformancePlanForm' })
 
-const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
 const route = useRoute() // 当前路由
 const router = useRouter() // 路由
@@ -109,9 +50,11 @@ const { delView } = useTagsViewStore() // 页签操作
 
 const formLoading = ref(false) // 表单加载中
 const currentStep = ref(0) // 当前步骤
-const formData = ref<PerformancePlanApi.PerformancePlanVO>(createDefaultFormData()) // 表单数据
+const formData = ref<HrmPerformancePlanSaveReqVO & Pick<HrmPerformancePlanRespVO, 'status'>>(
+  createDefaultFormData()
+) // 表单数据
 const customDateRange = ref<string[]>([]) // 自定义考核日期范围
-const resultTemplateList = ref<PerformanceResultTemplateApi.ResultTemplateVO[]>([]) // 结果模板列表
+const resultTemplateList = ref<HrmPerformanceResultTemplateRespVO[]>([]) // 结果模板列表
 const formRef = ref<FormInstance>() // 表单 Ref
 const indicatorFormRef = ref<InstanceType<typeof PerformancePlanIndicatorForm>>() // 指标设置表单 Ref
 const resultFormRef = ref<InstanceType<typeof PerformancePlanResultForm>>() // 结果设置表单 Ref
@@ -156,108 +99,10 @@ const steps = [
   }
 ]
 
-/** 校验评分阶段 */
-function validateReviewStages(
-  _: unknown,
-  value: PerformancePlanApi.PerformanceReviewStageVO[] | undefined,
-  callback: (error?: Error) => void
-) {
-  if (!value?.length) {
-    return callback(new Error('请至少配置一个评分阶段'))
-  }
-  const reviewWeightTotal = value.reduce((total, stage) => total + Number(stage.weight || 0), 0)
-  if (Math.abs(reviewWeightTotal - 100) > 0.001) {
-    return callback(new Error('评分权重合计必须等于 100%'))
-  }
-  if (value.filter((stage) => stage.rater?.type === HrmPerformanceRaterType.SELF).length > 1) {
-    return callback(new Error('只能配置一个员工自评阶段'))
-  }
-  const raterKeys = new Set<string>()
-  for (const stage of value) {
-    const rater = stage.rater
-    if (!rater?.type || !stage.weight || stage.weight <= 0) {
-      return callback(new Error('请完整填写评分人和权重'))
-    }
-    if (
-      (rater.type === HrmPerformanceRaterType.SUPERIOR ||
-        rater.type === HrmPerformanceRaterType.DEPT_LEADER) &&
-      !rater.level
-    ) {
-      return callback(new Error('请选择评分人层级'))
-    }
-    if (rater.type === HrmPerformanceRaterType.SPECIFIED && !rater.employeeId) {
-      return callback(new Error('请选择指定评分人'))
-    }
-    const raterKey =
-      rater.type === HrmPerformanceRaterType.SELF
-        ? 'self'
-        : `${rater.type}:${
-            rater.type === HrmPerformanceRaterType.SPECIFIED ? rater.employeeId : rater.level
-          }`
-    if (raterKeys.has(raterKey)) {
-      return callback(new Error('评分人配置不能重复'))
-    }
-    raterKeys.add(raterKey)
-  }
-  callback()
-}
-
-/** 校验目标确认节点 */
-function validateTargetConfirmation(_: unknown, __: unknown, callback: (error?: Error) => void) {
-  if (
-    formData.value.quotaSettingType !== HrmPerformanceQuotaSettingType.EMPLOYEE ||
-    !formData.value.targetConfirmation
-  ) {
-    return callback()
-  }
-  const stage = formData.value.targetConfirmationStage
-  if (!stage?.type || !Object.values(HrmPerformanceRaterType).some((type) => type === stage.type)) {
-    return callback(new Error('请选择目标确认人'))
-  }
-  if (
-    (stage.type === HrmPerformanceRaterType.SUPERIOR ||
-      stage.type === HrmPerformanceRaterType.DEPT_LEADER) &&
-    !stage.level
-  ) {
-    return callback(new Error('请选择目标确认人层级'))
-  }
-  if (stage.type === HrmPerformanceRaterType.SPECIFIED && !stage.employeeId) {
-    return callback(new Error('请选择指定确认员工'))
-  }
-  callback()
-}
-
-/** 校验考评范围 */
-function validateScopes(
-  _: unknown,
-  value: PerformancePlanApi.PerformanceScopeVO[] | undefined,
-  callback: (error?: Error) => void
-) {
-  if (!value?.length || value.length > 3) {
-    return callback(new Error('请配置 1 至 3 组考核范围'))
-  }
-  for (const scope of value) {
-    if (
-      scope.type === HrmPerformancePlanScopeType.EMPLOYEE_DEPT &&
-      !scope.employeeIds?.length &&
-      !scope.deptIds?.length
-    ) {
-      return callback(new Error('员工部门范围至少选择员工或部门'))
-    }
-    if (
-      scope.type === HrmPerformancePlanScopeType.EMPLOYMENT &&
-      (!scope.employeeType || !scope.employeeStatuses?.length)
-    ) {
-      return callback(new Error('请完整选择聘用形式和员工状态'))
-    }
-  }
-  callback()
-}
-
 /** 校验处理节点 */
 function validateHandlerStages(
   enabled: boolean,
-  value: PerformancePlanApi.PerformanceHandlerStageVO[] | undefined,
+  value: PerformanceHandlerStageVO[] | undefined,
   callback: (error?: Error) => void
 ) {
   if (!enabled) {
@@ -289,7 +134,6 @@ function validateHandlerStages(
   callback()
 }
 
-/** 表单校验规则 */
 const formRules = reactive<FormRules>({
   name: [
     { required: true, message: '考核计划名称不能为空', trigger: 'blur' },
@@ -321,7 +165,37 @@ const formRules = reactive<FormRules>({
   assessmentTemplateId: [{ required: true, message: '考核指标模板不能为空', trigger: 'change' }],
   resultTemplateId: [{ required: true, message: '考核结果模板不能为空', trigger: 'change' }],
   quotaSettingType: [{ required: true, message: '请选择指标制定方式', trigger: 'change' }],
-  targetConfirmationStage: [{ validator: validateTargetConfirmation, trigger: 'change' }],
+  targetConfirmationStage: [
+    {
+      validator: (_rule, _value, callback) => {
+        if (
+          formData.value.quotaSettingType !== HrmPerformanceQuotaSettingType.EMPLOYEE ||
+          !formData.value.targetConfirmation
+        ) {
+          return callback()
+        }
+        const stage = formData.value.targetConfirmationStage
+        if (
+          !stage?.type ||
+          !Object.values(HrmPerformanceRaterType).some((type) => type === stage.type)
+        ) {
+          return callback(new Error('请选择目标确认人'))
+        }
+        if (
+          (stage.type === HrmPerformanceRaterType.SUPERIOR ||
+            stage.type === HrmPerformanceRaterType.DEPT_LEADER) &&
+          !stage.level
+        ) {
+          return callback(new Error('请选择目标确认人层级'))
+        }
+        if (stage.type === HrmPerformanceRaterType.SPECIFIED && !stage.employeeId) {
+          return callback(new Error('请选择指定确认员工'))
+        }
+        callback()
+      },
+      trigger: 'change'
+    }
+  ],
   paidForMonth: [
     {
       validator: (_rule, value, callback) => {
@@ -335,7 +209,32 @@ const formRules = reactive<FormRules>({
   ],
   appealTimeoutDays: [{ required: true, message: '请输入超期天数', trigger: 'change' }],
   appealTimeoutAction: [{ required: true, message: '请选择超期处理方式', trigger: 'change' }],
-  scopes: [{ validator: validateScopes, trigger: 'change' }],
+  scopes: [
+    {
+      validator: (_rule, value: PerformanceScopeVO[] | undefined, callback) => {
+        if (!value?.length || value.length > 3) {
+          return callback(new Error('请配置 1 至 3 组考核范围'))
+        }
+        for (const scope of value) {
+          if (
+            scope.type === HrmPerformancePlanScopeType.EMPLOYEE_DEPT &&
+            !scope.employeeIds?.length &&
+            !scope.deptIds?.length
+          ) {
+            return callback(new Error('员工部门范围至少选择员工或部门'))
+          }
+          if (
+            scope.type === HrmPerformancePlanScopeType.EMPLOYMENT &&
+            (!scope.employeeType || !scope.employeeStatuses?.length)
+          ) {
+            return callback(new Error('请完整选择聘用形式和员工状态'))
+          }
+        }
+        callback()
+      },
+      trigger: 'change'
+    }
+  ],
   resultAuditStages: [
     {
       validator: (_rule, value, callback) =>
@@ -350,12 +249,64 @@ const formRules = reactive<FormRules>({
       trigger: 'change'
     }
   ],
-  reviewStages: [{ validator: validateReviewStages, trigger: 'change' }]
+  reviewStages: [
+    {
+      validator: (_rule, value: PerformanceReviewStageVO[] | undefined, callback) => {
+        if (!value?.length) {
+          return callback(new Error('请至少配置一个评分阶段'))
+        }
+        const reviewWeightTotal = value.reduce(
+          (total, stage) => total + Number(stage.weight || 0),
+          0
+        )
+        if (Math.abs(reviewWeightTotal - 100) > 0.001) {
+          return callback(new Error('评分权重合计必须等于 100%'))
+        }
+        if (
+          value.filter((stage) => stage.rater?.type === HrmPerformanceRaterType.SELF).length > 1
+        ) {
+          return callback(new Error('只能配置一个员工自评阶段'))
+        }
+        const raterKeys = new Set<string>()
+        for (const stage of value) {
+          const rater = stage.rater
+          if (!rater?.type || !stage.weight || stage.weight <= 0) {
+            return callback(new Error('请完整填写评分人和权重'))
+          }
+          if (
+            (rater.type === HrmPerformanceRaterType.SUPERIOR ||
+              rater.type === HrmPerformanceRaterType.DEPT_LEADER) &&
+            !rater.level
+          ) {
+            return callback(new Error('请选择评分人层级'))
+          }
+          if (rater.type === HrmPerformanceRaterType.SPECIFIED && !rater.employeeId) {
+            return callback(new Error('请选择指定评分人'))
+          }
+          const raterKey =
+            rater.type === HrmPerformanceRaterType.SELF
+              ? 'self'
+              : `${rater.type}:${
+                  rater.type === HrmPerformanceRaterType.SPECIFIED ? rater.employeeId : rater.level
+                }`
+          if (raterKeys.has(raterKey)) {
+            return callback(new Error('评分人配置不能重复'))
+          }
+          raterKeys.add(raterKey)
+        }
+        callback()
+      },
+      trigger: 'change'
+    }
+  ]
 })
 
 /** 校验指定步骤 */
 async function validateStep(stepIndex: number) {
-  await formRef.value?.validateField(steps[stepIndex].fields)
+  const valid = await formRef.value?.validateField(steps[stepIndex].fields, () => undefined)
+  if (!valid) {
+    throw new Error(`请完善${steps[stepIndex].title}`)
+  }
   if (stepIndex === 1 && !indicatorFormRef.value?.validate()) {
     throw new Error('请完善考核指标')
   }
@@ -435,12 +386,11 @@ async function submitForm() {
 
     // 2. 新增或修改 KPI 考核计划
     if (formData.value.id) {
-      await PerformancePlanApi.updatePerformancePlan(formData.value)
-      message.success(t('common.updateSuccess'))
+      await updatePerformancePlan(formData.value)
     } else {
-      await PerformancePlanApi.createPerformancePlan(formData.value)
-      message.success(t('common.createSuccess'))
+      await createPerformancePlan(formData.value)
     }
+    message.success('操作成功')
     close()
   } finally {
     formLoading.value = false
@@ -462,10 +412,9 @@ async function initForm() {
   formLoading.value = true
   try {
     // 1. 加载模板选项
-    resultTemplateList.value =
-      await PerformanceResultTemplateApi.getPerformanceResultTemplateSimpleList({
-        status: CommonStatusEnum.ENABLE
-      })
+    resultTemplateList.value = await getSimplePerformanceResultTemplateList({
+      status: CommonStatusEnum.ENABLE
+    })
 
     // 2. 修改或查看时加载 KPI 考核详情
     if (route.query.type !== 'update' && !viewMode.value) {
@@ -477,7 +426,7 @@ async function initForm() {
       close()
       return
     }
-    const data = await PerformancePlanApi.getPerformancePlan(id)
+    const data = await getPerformancePlan(id)
     if (!data) {
       message.error('KPI 考核不存在')
       close()
@@ -574,7 +523,7 @@ function fillCycleDates() {
 }
 
 /** 创建默认表单数据 */
-function createDefaultFormData(): PerformancePlanApi.PerformancePlanVO {
+function createDefaultFormData(): HrmPerformancePlanSaveReqVO {
   return {
     id: undefined,
     name: '',
@@ -605,7 +554,7 @@ function createDefaultFormData(): PerformancePlanApi.PerformancePlanVO {
 }
 
 /** 创建默认考评范围 */
-function createDefaultPlanScope(): PerformancePlanApi.PerformanceScopeVO {
+function createDefaultPlanScope(): PerformanceScopeVO {
   return {
     type: HrmPerformancePlanScopeType.EMPLOYEE_DEPT,
     employeeIds: [],
@@ -614,7 +563,7 @@ function createDefaultPlanScope(): PerformancePlanApi.PerformanceScopeVO {
 }
 
 /** 创建默认评分流程 */
-function createDefaultReviewStages(): PerformancePlanApi.PerformanceReviewStageVO[] {
+function createDefaultReviewStages(): PerformanceReviewStageVO[] {
   return [
     {
       name: '员工自评',
@@ -638,7 +587,7 @@ function createDefaultReviewStages(): PerformancePlanApi.PerformanceReviewStageV
 }
 
 /** 创建默认处理节点 */
-function createDefaultHandlerStage(): PerformancePlanApi.PerformanceHandlerStageVO {
+function createDefaultHandlerStage(): PerformanceHandlerStageVO {
   return {
     type: HrmPerformanceRaterType.DEPT_LEADER,
     level: 1
@@ -646,7 +595,80 @@ function createDefaultHandlerStage(): PerformancePlanApi.PerformanceHandlerStage
 }
 
 /** 初始化 */
-onMounted(() => {
-  initForm()
-})
+onMounted(initForm)
 </script>
+
+<template>
+  <ContentWrap v-loading="formLoading">
+    <div class="mb-28px flex items-center justify-between">
+      <div class="flex min-w-0 items-center">
+        <Icon icon="ep:arrow-left" class="mr-10px cursor-pointer" @click="close" />
+        <span class="truncate text-16px font-600" :title="pageTitle">{{ pageTitle }}</span>
+      </div>
+      <div>
+        <ElButton @click="close">返 回</ElButton>
+        <ElButton v-if="currentStep > 0" :disabled="formLoading" @click="handlePreviousStep">
+          上一步
+        </ElButton>
+        <ElButton
+          v-if="currentStep < steps.length - 1"
+          :disabled="formLoading"
+          type="primary"
+          @click="handleNextStep"
+        >
+          下一步
+        </ElButton>
+        <ElButton
+          v-else-if="planEditable"
+          :loading="formLoading"
+          type="primary"
+          @click="submitForm"
+        >
+          保 存
+        </ElButton>
+      </div>
+    </div>
+
+    <ElSteps :active="currentStep" align-center class="mx-auto mb-32px max-w-900px">
+      <ElStep
+        v-for="(step, index) in steps"
+        :key="step.title"
+        :title="step.title"
+        class="cursor-pointer"
+        @click="handleStepClick(index)"
+      />
+    </ElSteps>
+
+    <ElForm
+      ref="formRef"
+      :disabled="!planEditable"
+      :model="formData"
+      :rules="formRules"
+      label-width="128px"
+    >
+      <PerformancePlanBasicForm
+        v-show="currentStep === 0"
+        v-model="formData"
+        v-model:custom-date-range="customDateRange"
+      />
+      <PerformancePlanIndicatorForm
+        v-show="currentStep === 1"
+        ref="indicatorFormRef"
+        v-model="formData"
+        :disabled="!planEditable"
+      />
+      <PerformancePlanProcessForm
+        v-show="currentStep === 2"
+        v-model="formData"
+        :disabled="!planEditable"
+      />
+      <PerformancePlanResultForm
+        v-show="currentStep === 3"
+        ref="resultFormRef"
+        v-model="formData"
+        :disabled="!planEditable"
+        :result-template-list="resultTemplateList"
+      />
+    </ElForm>
+  </ContentWrap>
+</template>

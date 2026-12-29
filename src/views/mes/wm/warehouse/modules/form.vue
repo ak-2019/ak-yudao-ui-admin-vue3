@@ -1,0 +1,191 @@
+<!-- 仓库新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { MesWmWarehouseRespVO, MesWmWarehouseSaveReqVO } from '@/api/mes/wm/warehouse'
+
+import { generateAutoCode } from '@/api/mes/md/auto-code/record'
+import { createWarehouse, getWarehouse, updateWarehouse } from '@/api/mes/wm/warehouse'
+import { BarcodeBizTypeEnum, MesAutoCodeRuleCode } from '@/utils/constants'
+import { BarcodeDetail } from '@/views/mes/wm/barcode/components'
+import { UserSelect } from '@/views/system/user/components'
+
+defineOptions({ name: 'WarehouseForm' })
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => {
+  const titles: Record<string, string> = {
+    create: '新增仓库',
+    update: '编辑仓库',
+    detail: '仓库详情'
+  }
+  return titles[formType.value] || formType.value
+})
+const formLoading = ref(false)
+const formType = ref('') // create - 新增；update - 修改；detail - 详情
+const isDetail = computed(() => formType.value === 'detail') // 详情模式只读
+const defaultData: Partial<MesWmWarehouseRespVO> = {
+  id: undefined,
+  code: undefined,
+  name: undefined,
+  address: undefined,
+  area: undefined,
+  chargeUserId: undefined,
+  frozen: false,
+  remark: undefined
+}
+const formData = ref<Partial<MesWmWarehouseRespVO>>({ ...defaultData })
+const formRules = reactive<FormRules>({
+  code: [{ required: true, message: '仓库编码不能为空', trigger: 'blur' }],
+  name: [{ required: true, message: '仓库名称不能为空', trigger: 'blur' }],
+  frozen: [{ required: true, message: '是否冻结不能为空', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>()
+const barcodeDetailRef = ref<InstanceType<typeof BarcodeDetail>>()
+
+/** 打开表单 */
+async function open(type: string, id?: number) {
+  dialogVisible.value = true
+  formType.value = type
+  resetForm()
+  if (id) {
+    formLoading.value = true
+    try {
+      formData.value = await getWarehouse(id)
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+
+/** 生成仓库编码 */
+async function generateCode() {
+  formData.value.code = await generateAutoCode(MesAutoCodeRuleCode.WM_WAREHOUSE_CODE)
+}
+
+/** 查看条码 */
+function handleBarcode() {
+  barcodeDetailRef.value?.openByBusiness(
+    formData.value.id!,
+    BarcodeBizTypeEnum.WAREHOUSE,
+    formData.value.code,
+    formData.value.name
+  )
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    const data = formData.value as MesWmWarehouseSaveReqVO
+    if (formType.value === 'create') {
+      await createWarehouse(data)
+    } else {
+      await updateWarehouse(data)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = { ...defaultData }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog :title="title" v-model="dialogVisible" width="960px">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="110px"
+      v-loading="formLoading"
+      :disabled="isDetail"
+    >
+      <ElRow>
+        <ElCol :span="24">
+          <ElFormItem label="仓库编码" prop="code">
+            <ElInput v-model="formData.code" placeholder="请输入仓库编码">
+              <template #append>
+                <ElButton @click="generateCode"> 生成 </ElButton>
+              </template>
+            </ElInput>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="仓库名称" prop="name">
+            <ElInput v-model="formData.name" placeholder="请输入仓库名称" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="负责人" prop="chargeUserId">
+            <UserSelect v-model="formData.chargeUserId" placeholder="请选择负责人" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="8">
+          <ElFormItem label="仓库地址" prop="address">
+            <ElInput v-model="formData.address" placeholder="请输入仓库地址" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="面积（㎡）" prop="area">
+            <ElInputNumber
+              v-model="formData.area"
+              :precision="2"
+              :min="0"
+              controls-position="right"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="是否冻结" prop="frozen">
+            <ElSwitch v-model="formData.frozen" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="24">
+          <ElFormItem label="备注" prop="remark">
+            <ElInput v-model="formData.remark" type="textarea" placeholder="请输入备注" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+    </ElForm>
+    <template #footer>
+      <ElButton v-if="isDetail && formData.id" type="primary" plain @click="handleBarcode">
+        查看条码
+      </ElButton>
+      <ElButton v-if="!isDetail" @click="submitForm" type="primary" :disabled="formLoading">
+        确 定
+      </ElButton>
+      <ElButton @click="dialogVisible = false">{{ isDetail ? '关 闭' : '取 消' }}</ElButton>
+    </template>
+  </Dialog>
+  <!-- 条码详情弹窗（详情模式下展示） -->
+  <BarcodeDetail ref="barcodeDetailRef" />
+</template>

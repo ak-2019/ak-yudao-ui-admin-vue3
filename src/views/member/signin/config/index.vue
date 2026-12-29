@@ -1,106 +1,108 @@
-<template>
-  <doc-alert title="会员等级、积分、签到" url="https://doc.iocoder.cn/member/level/" />
-
-  <!-- 搜索工作栏 -->
-  <ContentWrap>
-    <el-button
-      type="primary"
-      plain
-      @click="openForm('create')"
-      v-hasPermi="['point:sign-in-config:create']"
-    >
-      <Icon icon="ep:plus" class="mr-5px" /> 新增
-    </el-button>
-  </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap>
-    <el-table v-loading="loading" :data="list">
-      <el-table-column
-        label="签到天数"
-        align="center"
-        prop="day"
-        :formatter="(_, __, cellValue) => ['第', cellValue, '天'].join(' ')"
-      />
-      <el-table-column label="奖励积分" align="center" prop="point" />
-      <el-table-column label="奖励经验" align="center" prop="experience" />
-      <el-table-column label="状态" align="center" prop="status">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center">
-        <template #default="scope">
-          <el-button
-            link
-            type="primary"
-            @click="openForm('update', scope.row.id)"
-            v-hasPermi="['point:sign-in-config:update']"
-          >
-            编辑
-          </el-button>
-          <el-button
-            link
-            type="danger"
-            @click="handleDelete(scope.row.id)"
-            v-hasPermi="['point:sign-in-config:delete']"
-          >
-            删除
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-  </ContentWrap>
-
-  <!-- 表单弹窗：添加/修改 -->
-  <SignInConfigForm ref="formRef" @success="getList" />
-</template>
+<!-- 签到规则列表页 -->
 <script lang="ts" setup>
-import * as SignInConfigApi from '@/api/member/signin/config'
-import SignInConfigForm from './SignInConfigForm.vue'
-import { DICT_TYPE } from '@/utils/dict'
+import type { MemberSignInConfigRespVO } from '@/api/member/signin/config'
+
+import { deleteSignInConfig, getSignInConfigList } from '@/api/member/signin/config'
+import { DICT_TYPE } from '@/utils/constants'
+
+import SignInConfigForm from './modules/form.vue'
 
 defineOptions({ name: 'SignInConfig' })
 
-const message = useMessage() // 消息弹窗
-const { t } = useI18n() // 国际化
+const message = useMessage()
 
-const loading = ref(true) // 列表的加载中
-const list = ref([]) // 列表的数据
+const loading = ref(true)
+const list = ref<MemberSignInConfigRespVO[]>([])
+const formRef = ref<InstanceType<typeof SignInConfigForm>>()
 
-/** 查询列表 */
-const getList = async () => {
+/** 刷新列表 */
+async function handleRefresh() {
   loading.value = true
   try {
-    const data = await SignInConfigApi.getSignInConfigList()
-    console.log(data)
-    list.value = data
+    list.value = await getSignInConfigList()
   } finally {
     loading.value = false
   }
 }
 
-/** 添加/修改操作 */
-const formRef = ref()
-const openForm = (type: string, id?: number) => {
-  formRef.value.open(type, id)
+/** 新增或编辑签到规则 */
+function handleForm(id?: number) {
+  return formRef.value?.open(id)
 }
 
-/** 删除按钮操作 */
-const handleDelete = async (id: number) => {
+/** 删除签到规则 */
+async function handleDelete(id: number) {
   try {
-    // 删除的二次确认
     await message.delConfirm()
-    // 发起删除
-    await SignInConfigApi.deleteSignInConfig(id)
-    message.success(t('common.delSuccess'))
-    // 刷新列表
-    await getList()
-  } catch {}
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteSignInConfig(id)
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
 }
 
-/** 初始化 **/
-onMounted(() => {
-  getList()
-})
+/** 初始化 */
+onMounted(handleRefresh)
 </script>
+
+<template>
+  <DocAlert title="会员等级、积分、签到" url="https://doc.iocoder.cn/member/level/" />
+
+  <!-- 操作栏 -->
+  <ContentWrap>
+    <ElButton
+      v-hasPermi="['point:sign-in-config:create']"
+      type="primary"
+      plain
+      @click="handleForm()"
+    >
+      <Icon icon="ep:plus" class="mr-5px" />
+      新增
+    </ElButton>
+  </ContentWrap>
+
+  <!-- 列表 -->
+  <ContentWrap>
+    <ElTable v-loading="loading" :data="list">
+      <ElTableColumn
+        label="签到天数"
+        align="center"
+        prop="day"
+        :formatter="(_, __, cellValue) => ['第', cellValue, '天'].join(' ')"
+      />
+      <ElTableColumn label="奖励积分" align="center" prop="point" />
+      <ElTableColumn label="奖励经验" align="center" prop="experience" />
+      <ElTableColumn label="状态" align="center" prop="status">
+        <template #default="scope">
+          <DictTag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="操作" align="center">
+        <template #default="scope">
+          <ElButton
+            v-hasPermi="['point:sign-in-config:update']"
+            link
+            type="primary"
+            @click="handleForm(scope.row.id)"
+          >
+            编辑
+          </ElButton>
+          <ElButton
+            v-hasPermi="['point:sign-in-config:delete']"
+            link
+            type="danger"
+            @click="handleDelete(scope.row.id)"
+          >
+            删除
+          </ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+  </ContentWrap>
+
+  <!-- 表单弹窗 -->
+  <SignInConfigForm ref="formRef" @success="handleRefresh" />
+</template>

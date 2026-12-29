@@ -4,142 +4,16 @@
   芋道源码：
   ① 移除 avue 组件，使用 ElementUI 原生组件
 -->
-<template>
-  <div class="pb-30px">
-    <!-- 类型：image -->
-    <div v-if="props.type === 'image'">
-      <div class="waterfall" v-loading="loading">
-        <div class="waterfall-item" v-for="item in list" :key="item.mediaId">
-          <img class="material-img" :src="item.url" />
-          <p class="item-name">{{ item.name }}</p>
-          <el-row class="ope-row">
-            <el-button type="success" @click="selectMaterialFun(item)">
-              选择
-              <Icon icon="ep:circle-check" />
-            </el-button>
-          </el-row>
-        </div>
-      </div>
-      <!-- 分页组件 -->
-      <Pagination
-        :total="total"
-        v-model:page="queryParams.pageNo"
-        v-model:limit="queryParams.pageSize"
-        @pagination="getMaterialPageFun"
-      />
-    </div>
-    <!-- 类型：voice -->
-    <div v-else-if="props.type === 'voice'">
-      <!-- 列表 -->
-      <el-table v-loading="loading" :data="list">
-        <el-table-column label="编号" align="center" prop="mediaId" />
-        <el-table-column label="文件名" align="center" prop="name" />
-        <el-table-column label="语音" align="center">
-          <template #default="scope">
-            <WxVoicePlayer :url="scope.row.url" />
-          </template>
-        </el-table-column>
-        <el-table-column
-          label="上传时间"
-          align="center"
-          prop="createTime"
-          width="180"
-          :formatter="dateFormatter"
-        />
-        <el-table-column label="操作" align="center" fixed="right">
-          <template #default="scope">
-            <el-button type="primary" link @click="selectMaterialFun(scope.row)">
-              选择
-              <Icon icon="ep:plus" />
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <!-- 分页组件 -->
-      <Pagination
-        :total="total"
-        v-model:page="queryParams.pageNo"
-        v-model:limit="queryParams.pageSize"
-        @pagination="getPage"
-      />
-    </div>
-    <!-- 类型：video -->
-    <div v-else-if="props.type === 'video'">
-      <!-- 列表 -->
-      <el-table v-loading="loading" :data="list">
-        <el-table-column label="编号" align="center" prop="mediaId" />
-        <el-table-column label="文件名" align="center" prop="name" />
-        <el-table-column label="标题" align="center" prop="title" />
-        <el-table-column label="介绍" align="center" prop="introduction" />
-        <el-table-column label="视频" align="center">
-          <template #default="scope">
-            <WxVideoPlayer :url="scope.row.url" />
-          </template>
-        </el-table-column>
-        <el-table-column
-          label="上传时间"
-          align="center"
-          prop="createTime"
-          width="180"
-          :formatter="dateFormatter"
-        />
-        <el-table-column
-          label="操作"
-          align="center"
-          fixed="right"
-          class-name="small-padding fixed-width"
-        >
-          <template #default="scope">
-            <el-button type="primary" link @click="selectMaterialFun(scope.row)">
-              选择
-              <Icon icon="akar-icons:circle-plus" />
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <!-- 分页组件 -->
-      <Pagination
-        :total="total"
-        v-model:page="queryParams.pageNo"
-        v-model:limit="queryParams.pageSize"
-        @pagination="getMaterialPageFun"
-      />
-    </div>
-    <!-- 类型：news -->
-    <div v-else-if="props.type === 'news'">
-      <div class="waterfall" v-loading="loading">
-        <div class="waterfall-item" v-for="item in list" :key="item.mediaId">
-          <div v-if="item.content && item.content.newsItem">
-            <WxNews :articles="item.content.newsItem" />
-            <el-row class="ope-row">
-              <el-button type="success" @click="selectMaterialFun(item)">
-                选择
-                <Icon icon="ep:circle-check" />
-              </el-button>
-            </el-row>
-          </div>
-        </div>
-      </div>
-      <!-- 分页组件 -->
-      <Pagination
-        :total="total"
-        v-model:page="queryParams.pageNo"
-        v-model:limit="queryParams.pageSize"
-        @pagination="getMaterialPageFun"
-      />
-    </div>
-  </div>
-</template>
-
 <script lang="ts" setup>
-import WxNews from '@/views/mp/components/wx-news'
-import WxVoicePlayer from '@/views/mp/components/wx-voice-play'
-import WxVideoPlayer from '@/views/mp/components/wx-video-play'
-import { NewsType } from './types'
-import * as MpMaterialApi from '@/api/mp/material'
-import * as MpFreePublishApi from '@/api/mp/freePublish'
-import * as MpDraftApi from '@/api/mp/draft'
-import { dateFormatter } from '@/utils/formatTime'
+import { getDraftPage } from '@/api/mp/draft'
+import { getFreePublishPage } from '@/api/mp/free-publish'
+import { getMaterialPage } from '@/api/mp/material'
+import { dateTimeColumnFormatter } from '@/utils/date'
+import { WxNews } from '@/views/mp/components/wx-news'
+import { WxVideoPlayer } from '@/views/mp/components/wx-video-play'
+import { WxVoicePlayer } from '@/views/mp/components/wx-voice-play'
+
+import { NewsType } from '@/utils/constants'
 
 defineOptions({ name: 'WxMaterialSelect' })
 
@@ -154,26 +28,26 @@ const props = withDefaults(
   }
 )
 
-const emit = defineEmits(['select-material'])
+const emit = defineEmits<{
+  'select-material': [item: any]
+}>()
 
-// 遮罩层
 const loading = ref(false)
-// 总条数
 const total = ref(0)
-// 数据列表
 const list = ref<any[]>([])
-// 查询参数
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
   accountId: props.accountId
 })
 
-const selectMaterialFun = (item) => {
+/** 选中素材 */
+function selectMaterialFun(item: any) {
   emit('select-material', item)
 }
 
-const getPage = async () => {
+/** 按类型查询素材、已发布图文或草稿图文 */
+async function getPage() {
   loading.value = true
   try {
     if (props.type === 'news' && props.newsType === NewsType.Published) {
@@ -191,8 +65,9 @@ const getPage = async () => {
   }
 }
 
-const getMaterialPageFun = async () => {
-  const data = await MpMaterialApi.getMaterialPage({
+/** 查询素材分页 */
+async function getMaterialPageFun() {
+  const data = await getMaterialPage({
     ...queryParams,
     type: props.type
   })
@@ -200,8 +75,9 @@ const getMaterialPageFun = async () => {
   total.value = data.total
 }
 
-const getFreePublishPageFun = async () => {
-  const data = await MpFreePublishApi.getFreePublishPage(queryParams)
+/** 查询已发布图文分页 */
+async function getFreePublishPageFun() {
+  const data = await getFreePublishPage(queryParams)
   data.list.forEach((item: any) => {
     const articles = item.content.newsItem
     articles.forEach((article: any) => {
@@ -212,8 +88,9 @@ const getFreePublishPageFun = async () => {
   total.value = data.total
 }
 
-const getDraftPageFun = async () => {
-  const data = await MpDraftApi.getDraftPage(queryParams)
+/** 查询草稿图文分页 */
+async function getDraftPageFun() {
+  const data = await getDraftPage(queryParams)
   data.list.forEach((draft: any) => {
     const articles = draft.content.newsItem
     articles.forEach((article: any) => {
@@ -224,10 +101,137 @@ const getDraftPageFun = async () => {
   total.value = data.total
 }
 
-onMounted(async () => {
-  getPage()
-})
+/** 初始化 */
+onMounted(getPage)
 </script>
+
+<template>
+  <div class="pb-30px">
+    <!-- 类型：image -->
+    <div v-if="props.type === 'image'">
+      <div class="waterfall" v-loading="loading">
+        <div class="waterfall-item" v-for="item in list" :key="item.mediaId">
+          <img class="material-img" :src="item.url" />
+          <p class="item-name">{{ item.name }}</p>
+          <ElRow class="ope-row">
+            <ElButton type="success" @click="selectMaterialFun(item)">
+              选择
+              <Icon icon="ep:circle-check" />
+            </ElButton>
+          </ElRow>
+        </div>
+      </div>
+      <!-- 分页组件 -->
+      <Pagination
+        :total="total"
+        v-model:page="queryParams.pageNo"
+        v-model:limit="queryParams.pageSize"
+        @pagination="getMaterialPageFun"
+      />
+    </div>
+    <!-- 类型：voice -->
+    <div v-else-if="props.type === 'voice'">
+      <!-- 列表 -->
+      <ElTable v-loading="loading" :data="list">
+        <ElTableColumn label="编号" align="center" prop="mediaId" />
+        <ElTableColumn label="文件名" align="center" prop="name" />
+        <ElTableColumn label="语音" align="center">
+          <template #default="scope">
+            <WxVoicePlayer :url="scope.row.url" />
+          </template>
+        </ElTableColumn>
+        <ElTableColumn
+          label="上传时间"
+          align="center"
+          prop="createTime"
+          width="180"
+          :formatter="dateTimeColumnFormatter"
+        />
+        <ElTableColumn label="操作" align="center" fixed="right">
+          <template #default="scope">
+            <ElButton type="primary" link @click="selectMaterialFun(scope.row)">
+              选择
+              <Icon icon="ep:plus" />
+            </ElButton>
+          </template>
+        </ElTableColumn>
+      </ElTable>
+      <!-- 分页组件 -->
+      <Pagination
+        :total="total"
+        v-model:page="queryParams.pageNo"
+        v-model:limit="queryParams.pageSize"
+        @pagination="getPage"
+      />
+    </div>
+    <!-- 类型：video -->
+    <div v-else-if="props.type === 'video'">
+      <!-- 列表 -->
+      <ElTable v-loading="loading" :data="list">
+        <ElTableColumn label="编号" align="center" prop="mediaId" />
+        <ElTableColumn label="文件名" align="center" prop="name" />
+        <ElTableColumn label="标题" align="center" prop="title" />
+        <ElTableColumn label="介绍" align="center" prop="introduction" />
+        <ElTableColumn label="视频" align="center">
+          <template #default="scope">
+            <WxVideoPlayer :url="scope.row.url" />
+          </template>
+        </ElTableColumn>
+        <ElTableColumn
+          label="上传时间"
+          align="center"
+          prop="createTime"
+          width="180"
+          :formatter="dateTimeColumnFormatter"
+        />
+        <ElTableColumn
+          label="操作"
+          align="center"
+          fixed="right"
+          class-name="small-padding fixed-width"
+        >
+          <template #default="scope">
+            <ElButton type="primary" link @click="selectMaterialFun(scope.row)">
+              选择
+              <Icon icon="akar-icons:circle-plus" />
+            </ElButton>
+          </template>
+        </ElTableColumn>
+      </ElTable>
+      <!-- 分页组件 -->
+      <Pagination
+        :total="total"
+        v-model:page="queryParams.pageNo"
+        v-model:limit="queryParams.pageSize"
+        @pagination="getMaterialPageFun"
+      />
+    </div>
+    <!-- 类型：news -->
+    <div v-else-if="props.type === 'news'">
+      <div class="waterfall" v-loading="loading">
+        <div class="waterfall-item" v-for="item in list" :key="item.mediaId">
+          <div v-if="item.content && item.content.newsItem">
+            <WxNews :articles="item.content.newsItem" />
+            <ElRow class="ope-row">
+              <ElButton type="success" @click="selectMaterialFun(item)">
+                选择
+                <Icon icon="ep:circle-check" />
+              </ElButton>
+            </ElRow>
+          </div>
+        </div>
+      </div>
+      <!-- 分页组件 -->
+      <Pagination
+        :total="total"
+        v-model:page="queryParams.pageNo"
+        v-model:limit="queryParams.pageSize"
+        @pagination="getMaterialPageFun"
+      />
+    </div>
+  </div>
+</template>
+
 <style lang="scss" scoped>
 @media (width >= 992px) and (width <= 1300px) {
   .waterfall {

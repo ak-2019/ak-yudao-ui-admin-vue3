@@ -1,0 +1,170 @@
+<!-- 财务指标新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { FmsFinanceIndicatorSaveReqVO } from '@/api/fms/config/finance-indicator'
+
+import {
+  createFinanceIndicator,
+  getFinanceIndicator,
+  updateFinanceIndicator
+} from '@/api/fms/config/finance-indicator'
+import { CommonStatusEnum, DICT_TYPE, FMS_FINANCE_INDICATOR_TYPE } from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+
+defineOptions({ name: 'FmsFinanceIndicatorForm' })
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}财务指标`)
+const formLoading = ref(false)
+const formData = ref<FmsFinanceIndicatorSaveReqVO>({
+  accountSetId: 0,
+  name: '',
+  code: '',
+  type: FMS_FINANCE_INDICATOR_TYPE.INCOME_STATEMENT,
+  formula: 'L1',
+  sort: 10,
+  status: CommonStatusEnum.ENABLE
+})
+const formRules = reactive<FormRules>({
+  name: [{ required: true, message: '指标名称不能为空', trigger: 'blur' }],
+  code: [{ required: true, message: '指标编码不能为空', trigger: 'blur' }],
+  type: [{ required: true, message: '请选择取数报表', trigger: 'change' }],
+  formula: [{ required: true, message: '指标公式不能为空', trigger: 'blur' }],
+  sort: [{ required: true, message: '排序不能为空', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>()
+
+/** 打开表单 */
+async function open(accountSetId: number, id?: number) {
+  dialogVisible.value = true
+  resetForm(accountSetId)
+  // 修改时，设置数据
+  if (id) {
+    formData.value.id = id
+    formLoading.value = true
+    try {
+      formData.value = await getFinanceIndicator(accountSetId, id)
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  // 提交请求
+  formLoading.value = true
+  try {
+    if (!formData.value.id) {
+      await createFinanceIndicator(formData.value)
+    } else {
+      await updateFinanceIndicator(formData.value)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm(accountSetId: number) {
+  formData.value = {
+    accountSetId,
+    name: '',
+    code: '',
+    type: FMS_FINANCE_INDICATOR_TYPE.INCOME_STATEMENT,
+    formula: 'L1',
+    sort: 10,
+    status: CommonStatusEnum.ENABLE
+  }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :title="title" width="620px">
+    <ElForm
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="90px"
+    >
+      <ElFormItem label="指标名称" prop="name">
+        <ElInput v-model="formData.name" maxlength="100" placeholder="请输入指标名称" />
+      </ElFormItem>
+      <ElFormItem label="指标编码" prop="code">
+        <ElInput
+          v-model="formData.code"
+          :disabled="!!formData.id"
+          maxlength="64"
+          placeholder="请输入指标编码"
+        />
+      </ElFormItem>
+      <ElFormItem label="取数报表" prop="type">
+        <ElSelect v-model="formData.type" class="w-full" placeholder="请选择取数报表">
+          <ElOption
+            v-for="dict in getIntDictOptions(DICT_TYPE.FMS_FINANCE_INDICATOR_TYPE)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem prop="formula">
+        <template #label>
+          <span class="inline-flex items-center whitespace-nowrap">
+            指标公式
+            <ElTooltip content="支持报表行次公式（L1+L2-L3）或报表科目公式 JSON" placement="top">
+              <Icon class="ml-4px" icon="ep:question-filled" />
+            </ElTooltip>
+          </span>
+        </template>
+        <ElInput
+          v-model="formData.formula"
+          :rows="4"
+          maxlength="2000"
+          placeholder="例如：L1+L2-L3，或科目公式 JSON"
+          show-word-limit
+          type="textarea"
+        />
+      </ElFormItem>
+      <ElFormItem label="排序" prop="sort">
+        <ElInputNumber v-model="formData.sort" :min="0" />
+      </ElFormItem>
+      <ElFormItem label="状态" prop="status">
+        <ElRadioGroup v-model="formData.status">
+          <ElRadio
+            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
+            :key="dict.value"
+            :value="dict.value"
+          >
+            {{ dict.label }}
+          </ElRadio>
+        </ElRadioGroup>
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

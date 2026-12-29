@@ -15,15 +15,20 @@ export const CACHE_KEY = {
   IS_DARK: 'isDark',
   LANG: 'lang',
   THEME: 'theme',
+  // 主题中用户显式自定义过的部分（primary / menu / header），与 THEME 一起写入
+  THEME_CUSTOM_PARTS: 'themeCustomParts',
   LAYOUT: 'layout',
   CURRENT_SIZE: 'currentSize',
   FIXED_MENU: 'fixedMenu',
+  // 侧栏折叠状态（仅桌面端写入）
+  COLLAPSE: 'collapse',
   DICT_CACHE: 'dictCache',
   // 登录表单
   LoginForm: 'loginForm',
   TenantId: 'tenantId'
 }
 
+/** 获取本地或会话存储缓存 */
 export const useCache = (type: CacheType = 'localStorage') => {
   const wsCache: WebStorageCache = new WebStorageCache({
     storage: type
@@ -34,6 +39,7 @@ export const useCache = (type: CacheType = 'localStorage') => {
   }
 }
 
+/** 清除用户信息、路由和访问租户缓存 */
 export const deleteUserCache = () => {
   const { wsCache } = useCache()
   wsCache.delete(CACHE_KEY.USER)

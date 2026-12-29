@@ -1,0 +1,251 @@
+<script setup lang="ts">
+import type { FormInstance, FormRules } from 'element-plus'
+import type { OaSealRespVO } from '@/api/oa/seal'
+import { DICT_TYPE, OaSealStatus } from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+import { createSeal, getSeal, updateSeal } from '@/api/oa/seal'
+import { UserDialogSelect } from '@/views/system/user/components'
+import { DeptSelect } from '@/views/system/dept/components'
+
+defineOptions({ name: 'OaSealForm' })
+
+const emit = defineEmits<{
+  success: []
+}>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}印章`)
+const formLoading = ref(false)
+const formData = ref<Partial<OaSealRespVO>>({ picUrl: '' })
+const formRules = reactive<FormRules>({
+  deptId: [{ required: true, message: '所属部门不能为空', trigger: 'change' }],
+  name: [{ required: true, message: '印章名称不能为空', trigger: 'blur' }],
+  type: [{ required: true, message: '印章类型不能为空', trigger: 'change' }],
+  status: [{ required: true, message: '状态不能为空', trigger: 'change' }],
+  keeperUserId: [{ required: true, message: '保管人不能为空', trigger: 'change' }],
+  keeperDeptId: [{ required: true, message: '保管部门不能为空', trigger: 'change' }],
+  sort: [{ required: true, message: '显示顺序不能为空', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>()
+
+/** 打开弹窗 */
+async function open(id?: number) {
+  dialogVisible.value = true
+  resetForm()
+  // 修改时，设置数据
+  if (id) {
+    formData.value.id = id
+    formLoading.value = true
+    try {
+      formData.value = await getSeal(id)
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  // 提交请求
+  formLoading.value = true
+  try {
+    if (!formData.value.id) {
+      await createSeal(formData.value)
+    } else {
+      await updateSeal(formData.value)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = {
+    id: undefined,
+    deptId: undefined,
+    no: '',
+    name: '',
+    type: undefined,
+    category: undefined,
+    status: OaSealStatus.AVAILABLE,
+    keeperUserId: undefined,
+    keeperDeptId: undefined,
+    purchaseTime: undefined,
+    enableTime: undefined,
+    disableTime: undefined,
+    picUrl: '',
+    sort: 0,
+    remark: ''
+  }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :title="title" width="900px">
+    <ElForm
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="150px"
+    >
+      <ElRow :gutter="20">
+        <ElCol :span="12">
+          <ElFormItem label="所属部门" prop="deptId">
+            <DeptSelect v-model="formData.deptId" placeholder="请选择所属部门" class="!w-full" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow :gutter="20">
+        <ElCol :span="12">
+          <ElFormItem label="印章编号">
+            <ElInput v-model="formData.no" placeholder="保存后自动生成" disabled />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="印章名称" prop="name">
+            <ElInput v-model="formData.name" placeholder="请输入印章名称" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow :gutter="20">
+        <ElCol :span="12">
+          <ElFormItem label="印章类型" prop="type">
+            <ElSelect v-model="formData.type" placeholder="请选择印章类型" class="!w-full">
+              <ElOption
+                v-for="dict in getIntDictOptions(DICT_TYPE.OA_SEAL_TYPE)"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="印章分类" prop="category">
+            <ElSelect v-model="formData.category" placeholder="请选择印章分类" class="!w-full">
+              <ElOption
+                v-for="dict in getIntDictOptions(DICT_TYPE.OA_SEAL_CATEGORY)"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow :gutter="20">
+        <ElCol :span="12">
+          <ElFormItem label="保管人" prop="keeperUserId">
+            <UserDialogSelect v-model="formData.keeperUserId" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="保管部门" prop="keeperDeptId">
+            <DeptSelect v-model="formData.keeperDeptId" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <!-- 状态及日期随表单保存 -->
+      <ElRow :gutter="20">
+        <ElCol :span="12">
+          <ElFormItem label="状态" prop="status">
+            <ElSelect v-model="formData.status" placeholder="请选择状态" class="!w-full">
+              <ElOption
+                v-for="dict in getIntDictOptions(DICT_TYPE.OA_SEAL_STATUS)"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow :gutter="20">
+        <ElCol :span="12">
+          <ElFormItem label="购买时间" prop="purchaseTime">
+            <ElDatePicker
+              v-model="formData.purchaseTime"
+              type="datetime"
+              value-format="x"
+              placeholder="请选择购买时间"
+              class="!w-full"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="启用时间" prop="enableTime">
+            <ElDatePicker
+              v-model="formData.enableTime"
+              type="datetime"
+              value-format="x"
+              placeholder="请选择启用时间"
+              class="!w-full"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow :gutter="20">
+        <ElCol :span="12">
+          <ElFormItem label="停用时间" prop="disableTime">
+            <ElDatePicker
+              v-model="formData.disableTime"
+              type="datetime"
+              value-format="x"
+              placeholder="请选择停用时间"
+              class="!w-full"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow :gutter="20">
+        <ElCol :span="12">
+          <ElFormItem label="印章照片" prop="picUrl">
+            <ImageUpload v-model="formData.picUrl" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="显示顺序" prop="sort">
+            <ElInputNumber
+              v-model="formData.sort"
+              :min="0"
+              :precision="0"
+              controls-position="right"
+              class="!w-full"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow :gutter="20">
+        <ElCol :span="24">
+          <ElFormItem label="备注" prop="remark">
+            <ElInput v-model="formData.remark" placeholder="请输入备注" type="textarea" :rows="3" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

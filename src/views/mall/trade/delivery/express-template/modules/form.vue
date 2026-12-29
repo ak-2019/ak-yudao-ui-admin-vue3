@@ -1,0 +1,343 @@
+<!-- 快递运费模板新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type {
+  DeliveryExpressTemplateChargeSaveReqVO,
+  DeliveryExpressTemplateFreeSaveReqVO,
+  DeliveryExpressTemplateSaveReqVO
+} from '@/api/mall/trade/delivery/express-template'
+
+import {
+  createDeliveryExpressTemplate,
+  getDeliveryExpressTemplate,
+  updateDeliveryExpressTemplate
+} from '@/api/mall/trade/delivery/express-template'
+import { getAreaTree } from '@/api/system/area'
+import { cloneDeep, yuanToFen, fenToYuan } from '@/utils'
+import { DICT_TYPE } from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+import { defaultProps } from '@/utils/tree'
+
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const defaultProps2 = {
+  ...defaultProps,
+  multiple: true
+} // 区域级联选择的配置：多选
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}快递运费模板`)
+const formLoading = ref(false)
+const formData = ref<
+  Partial<DeliveryExpressTemplateSaveReqVO> & {
+    chargeMode: number
+    charges: DeliveryExpressTemplateChargeSaveReqVO[]
+    frees: DeliveryExpressTemplateFreeSaveReqVO[]
+  }
+>({
+  id: undefined,
+  name: '',
+  chargeMode: 1,
+  sort: 0,
+  charges: [],
+  frees: []
+})
+const columnTitle = ref({
+  startCountTitle: '首件',
+  extraCountTitle: '续件',
+  freeCountTitle: '包邮件数'
+})
+const columnTitleMap = new Map<number, typeof columnTitle.value>()
+const formRules = reactive<FormRules<DeliveryExpressTemplateSaveReqVO>>({
+  name: [{ required: true, message: '模板名称不能为空', trigger: 'blur' }],
+  chargeMode: [{ required: true, message: '配送计费方式不能为空', trigger: 'blur' }],
+  sort: [{ required: true, message: '分类排序不能为空', trigger: 'blur' }]
+})
+const formRef = ref<FormInstance>()
+const areaTree = ref<any[]>([])
+
+/** 按计费方式获取表头标题 */
+function getColumnTitle(chargeMode: number) {
+  return columnTitleMap.get(chargeMode) || columnTitle.value
+}
+
+/** 打开表单 */
+async function open(id?: number) {
+  dialogVisible.value = true
+  resetForm()
+  try {
+    if (id) {
+      formData.value.id = id
+      formLoading.value = true
+      formData.value = await getDeliveryExpressTemplate(id)
+      columnTitle.value = getColumnTitle(formData.value.chargeMode)
+      formData.value.charges.forEach((item) => {
+        // 前端价格以元展示
+        item.startPrice = fenToYuan(item.startPrice)
+        item.extraPrice = fenToYuan(item.extraPrice)
+      })
+      formData.value.frees.forEach((item) => {
+        item.freePrice = fenToYuan(item.freePrice)
+      })
+    }
+  } catch (error) {
+    dialogVisible.value = false
+    throw error
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    const data = cloneDeep(formData.value)
+    data.charges.forEach((item) => {
+      item.startPrice = yuanToFen(item.startPrice)
+      item.extraPrice = yuanToFen(item.extraPrice)
+    })
+    data.frees.forEach((item) => {
+      item.freePrice = yuanToFen(item.freePrice)
+    })
+    if (!formData.value.id) {
+      await createDeliveryExpressTemplate(data as DeliveryExpressTemplateSaveReqVO)
+    } else {
+      await updateDeliveryExpressTemplate(data as DeliveryExpressTemplateSaveReqVO)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = {
+    id: undefined,
+    name: '',
+    chargeMode: 1,
+    charges: [
+      {
+        areaIds: [1],
+        startCount: 2,
+        startPrice: 5,
+        extraCount: 5,
+        extraPrice: 10
+      }
+    ],
+    frees: [],
+    sort: 0
+  }
+  columnTitle.value = getColumnTitle(1)
+  formRef.value?.resetFields()
+}
+
+/** 配送计费方式改变 */
+function changeChargeMode(chargeMode: number) {
+  columnTitle.value = getColumnTitle(chargeMode)
+}
+
+/** 初始化表头映射和区域数据 */
+async function initData() {
+  // 表头标题和计费方式的映射
+  columnTitleMap.set(1, {
+    startCountTitle: '首件',
+    extraCountTitle: '续件',
+    freeCountTitle: '包邮件数'
+  })
+  columnTitleMap.set(2, {
+    startCountTitle: '首件重量(kg)',
+    extraCountTitle: '续件重量(kg)',
+    freeCountTitle: '包邮重量(kg)'
+  })
+  columnTitleMap.set(3, {
+    startCountTitle: '首件体积(m³)',
+    extraCountTitle: '续件体积(m³)',
+    freeCountTitle: '包邮体积(m³)'
+  })
+  // 加载区域数据
+  areaTree.value = await getAreaTree()
+}
+
+/** 添加计费区域 */
+function addChargeArea() {
+  const data = formData.value
+  data.charges.push({
+    areaIds: [],
+    startCount: 1,
+    startPrice: 1,
+    extraCount: 1,
+    extraPrice: 1
+  })
+}
+
+/** 删除计费区域 */
+function deleteChargeArea(index: number) {
+  const data = formData.value
+  data.charges.splice(index, 1)
+}
+
+/** 添加包邮区域 */
+function addFreeArea() {
+  const data = formData.value
+  data.frees.push({
+    areaIds: [],
+    freeCount: 1,
+    freePrice: 1
+  })
+}
+
+/** 删除包邮区域 */
+function deleteFreeArea(index: number) {
+  const data = formData.value
+  data.frees.splice(index, 1)
+}
+
+/** 初始化 */
+onMounted(initData)
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog :title="title" v-model="dialogVisible" width="1300px">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="80px"
+      v-loading="formLoading"
+    >
+      <ElFormItem label="模板名称" prop="name">
+        <ElInput v-model="formData.name" placeholder="请输入模板名称" />
+      </ElFormItem>
+      <ElFormItem label="计费方式" prop="chargeMode">
+        <ElRadioGroup v-model="formData.chargeMode" @change="changeChargeMode">
+          <ElRadio
+            v-for="dict in getIntDictOptions(DICT_TYPE.EXPRESS_CHARGE_MODE)"
+            :key="dict.value"
+            :value="dict.value"
+          >
+            {{ dict.label }}
+          </ElRadio>
+        </ElRadioGroup>
+      </ElFormItem>
+      <ElFormItem label="运费" prop="charges">
+        <ElTable border style="width: 100%" :data="formData.charges">
+          <ElTableColumn align="center" label="区域" width="360">
+            <template #default="{ row }">
+              <ElCascader
+                v-model="row.areaIds"
+                :options="areaTree"
+                :props="defaultProps2"
+                class="w-1/1"
+                clearable
+                placeholder="请选择地区"
+                filterable
+                collapse-tags
+              />
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            align="center"
+            :label="columnTitle.startCountTitle"
+            width="180"
+            prop="startCount"
+          >
+            <template #default="{ row }">
+              <ElInputNumber v-model="row.startCount" :min="1" />
+            </template>
+          </ElTableColumn>
+          <ElTableColumn width="180" align="center" label="运费(元)" prop="startPrice">
+            <template #default="{ row }">
+              <ElInputNumber v-model="row.startPrice" :min="1" />
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            width="180"
+            align="center"
+            :label="columnTitle.extraCountTitle"
+            prop="extraCount"
+          >
+            <template #default="{ row }">
+              <ElInputNumber v-model="row.extraCount" :min="1" />
+            </template>
+          </ElTableColumn>
+          <ElTableColumn width="180" align="center" label="续费(元)" prop="extraPrice">
+            <template #default="{ row }">
+              <ElInputNumber v-model="row.extraPrice" :min="1" />
+            </template>
+          </ElTableColumn>
+          <ElTableColumn label="操作" align="center">
+            <template #default="scope">
+              <ElButton link type="danger" @click="deleteChargeArea(scope.$index)"> 删除 </ElButton>
+            </template>
+          </ElTableColumn>
+        </ElTable>
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton type="primary" plain @click="addChargeArea()">
+          <Icon icon="ep:plus" class="mr-5px" /> 添加区域
+        </ElButton>
+      </ElFormItem>
+      <ElFormItem label="包邮区域" prop="frees">
+        <ElTable border style="width: 100%" :data="formData.frees">
+          <ElTableColumn align="center" label="区域" width="360">
+            <template #default="{ row }">
+              <ElCascader
+                v-model="row.areaIds"
+                :options="areaTree"
+                :props="defaultProps2"
+                class="w-1/1"
+                clearable
+                placeholder="请选择商品分类"
+                filterable
+                collapse-tags
+              />
+            </template>
+          </ElTableColumn>
+          <ElTableColumn align="center" :label="columnTitle.freeCountTitle" prop="freeCount">
+            <template #default="{ row }">
+              <ElInputNumber v-model="row.freeCount" :min="1" />
+            </template>
+          </ElTableColumn>
+          <ElTableColumn align="center" label="包邮金额（元）" prop="freePrice">
+            <template #default="{ row }">
+              <ElInputNumber v-model="row.freePrice" :min="1" />
+            </template>
+          </ElTableColumn>
+          <ElTableColumn label="操作" align="center">
+            <template #default="scope">
+              <ElButton link type="danger" @click="deleteFreeArea(scope.$index)"> 删除 </ElButton>
+            </template>
+          </ElTableColumn>
+        </ElTable>
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton type="primary" plain @click="addFreeArea()">
+          <Icon icon="ep:plus" class="mr-5px" /> 添加区域
+        </ElButton>
+      </ElFormItem>
+      <ElFormItem label="排序" prop="sort">
+        <ElInputNumber v-model="formData.sort" controls-position="right" :min="0" />
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton @click="submitForm" type="primary" :disabled="formLoading">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

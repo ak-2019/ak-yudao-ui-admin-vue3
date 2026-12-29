@@ -41,12 +41,20 @@ interface ImportMetaEnv {
   readonly VITE_GOVIEW_URL: string
   // 是否隐藏全局设置（顶部齿轮及设置抽屉），仅为 'true' 时隐藏，缺省时显示
   readonly VITE_HIDE_GLOBAL_SETTING?: string
+  // 文件预览 File Viewer 完整版静态资源目录（@file-viewer/web-full@3.3.3 的 dist 目录），缺省使用 jsDelivr 固定版本
+  readonly VITE_FILE_VIEWER_ASSET_BASE_URL?: string
   // API 加解密相关配置
   readonly VITE_APP_API_ENCRYPT_ENABLE: string
   readonly VITE_APP_API_ENCRYPT_HEADER: string
   readonly VITE_APP_API_ENCRYPT_ALGORITHM: string
   readonly VITE_APP_API_ENCRYPT_REQUEST_KEY: string
   readonly VITE_APP_API_ENCRYPT_RESPONSE_KEY: string
+  // AJ 报表 Excel、Word、PDF 报表组件（Univer）资源地址（静态服务器或 CDN）；.env 默认通用资源包的 CDN 地址，部署可用同名变量覆盖
+  readonly VITE_AJREPORT_UNIVER_BASE_URL?: string
+  // AJ 报表 PDF 浏览器生成用的中文字体：同域或允许跨域的 TrueType 地址，留空用默认字库；配置的字体失败或缺字时提示错误
+  readonly VITE_AJREPORT_PDF_FONT_URL?: string
+  // 打印模板（HiPrint）运行时目录（受信 HTTPS CDN、同源目录或内网静态服务，按 npm 包路径排列），设计器、预览与业务打印据此加载；没有默认值，留空时拒绝加载
+  readonly VITE_AJREPORT_HIPRINT_BASE_URL?: string
 }
 
 // 离线图标子集（build/vite/offlineIcons.ts 生成）

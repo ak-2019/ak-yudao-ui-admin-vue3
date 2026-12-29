@@ -1,44 +1,15 @@
-<template>
-  <doc-alert title="地区 & IP" url="https://doc.iocoder.cn/area-and-ip/" />
-
-  <!-- 操作栏 -->
-  <ContentWrap>
-    <el-button type="primary" plain @click="openForm()">
-      <Icon icon="ep:plus" class="mr-5px" /> IP 查询
-    </el-button>
-  </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap>
-    <div style="width: 100%; height: 700px">
-      <!-- AutoResizer 自动调节大小 -->
-      <el-auto-resizer>
-        <template #default="{ height, width }">
-          <!-- Virtualized Table 虚拟化表格：高性能，解决表格在大数据量下的卡顿问题 -->
-          <el-table-v2
-            v-loading="loading"
-            :columns="columns"
-            :data="list"
-            :width="width"
-            :height="height"
-            expand-column-key="id"
-          />
-        </template>
-      </el-auto-resizer>
-    </div>
-  </ContentWrap>
-
-  <!-- 表单弹窗：添加/修改 -->
-  <AreaForm ref="formRef" />
-</template>
+<!-- 地区树表页 -->
 <script setup lang="tsx">
-import { Column } from 'element-plus'
-import AreaForm from './AreaForm.vue'
-import * as AreaApi from '@/api/system/area'
+import type { Column } from 'element-plus'
+
+import type { AreaNodeRespVO } from '@/api/system/area'
+
+import { getAreaTree } from '@/api/system/area'
+
+import AreaForm from './modules/form.vue'
 
 defineOptions({ name: 'SystemArea' })
 
-// 表格的 column 字段
 const columns: Column[] = [
   {
     dataKey: 'id', // 需要渲染当前列的数据字段
@@ -53,27 +24,59 @@ const columns: Column[] = [
     width: 200
   }
 ]
-const loading = ref(true) // 列表的加载中
-const list = ref([]) // 表格的数据
+const loading = ref(true)
+const list = ref<AreaNodeRespVO[]>([])
+const formRef = ref<InstanceType<typeof AreaForm>>()
 
-/** 获得数据列表 */
-const getList = async () => {
+/** 刷新列表 */
+async function handleRefresh() {
   loading.value = true
   try {
-    list.value = await AreaApi.getAreaTree()
+    list.value = await getAreaTree()
   } finally {
     loading.value = false
   }
 }
 
-/** 添加/修改操作 */
-const formRef = ref()
-const openForm = () => {
-  formRef.value.open()
+/** 打开 IP 查询 */
+function handleIpQuery() {
+  formRef.value?.open()
 }
 
-/** 初始化 **/
-onMounted(() => {
-  getList()
-})
+/** 初始化 */
+onMounted(handleRefresh)
 </script>
+
+<template>
+  <DocAlert title="地区 & IP" url="https://doc.iocoder.cn/area-and-ip/" />
+
+  <!-- 操作栏 -->
+  <ContentWrap>
+    <ElButton type="primary" plain @click="handleIpQuery">
+      <Icon icon="ep:plus" class="mr-5px" /> IP 查询
+    </ElButton>
+  </ContentWrap>
+
+  <!-- 列表 -->
+  <ContentWrap>
+    <div style="width: 100%; height: 700px">
+      <!-- AutoResizer 自动调节大小 -->
+      <ElAutoResizer>
+        <template #default="{ height, width }">
+          <!-- Virtualized Table 虚拟化表格：高性能，解决表格在大数据量下的卡顿问题 -->
+          <ElTableV2
+            v-loading="loading"
+            :columns="columns"
+            :data="list"
+            :width="width"
+            :height="height"
+            expand-column-key="id"
+          />
+        </template>
+      </ElAutoResizer>
+    </div>
+  </ContentWrap>
+
+  <!-- IP 查询弹窗 -->
+  <AreaForm ref="formRef" />
+</template>

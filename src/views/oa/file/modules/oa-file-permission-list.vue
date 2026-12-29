@@ -1,0 +1,150 @@
+<script setup lang="ts">
+import type { OaFilePermissionRespVO } from '@/api/oa/file/permission'
+import type { UserSimpleRespVO } from '@/api/system/user'
+import type { DeptSimpleRespVO } from '@/api/system/dept'
+import { deleteFilePermission, getFilePermissionList } from '@/api/oa/file/permission'
+import { getSimpleUserList } from '@/api/system/user'
+import { getSimpleDeptList } from '@/api/system/dept'
+import { dateTimeColumnFormatter } from '@/utils/date'
+import { DICT_TYPE, OA_FILE_SUBJECT_TYPE } from '@/utils/constants'
+import { getDictLabel } from '@/utils/dict'
+
+import OaFilePermissionForm from './oa-file-permission-form.vue'
+
+defineOptions({ name: 'OaFilePermissionList' })
+
+const emit = defineEmits<{
+  success: []
+}>()
+
+const message = useMessage()
+const dialogVisible = ref(false)
+const loading = ref(false)
+const nodeId = ref(0)
+const list = ref<OaFilePermissionRespVO[]>([])
+const formRef = ref<InstanceType<typeof OaFilePermissionForm>>()
+const userList = ref<UserSimpleRespVO[]>([])
+const deptList = ref<DeptSimpleRespVO[]>([])
+
+/** 打开弹窗 */
+async function open(id: number) {
+  dialogVisible.value = true
+  nodeId.value = id
+  list.value = []
+  loading.value = true
+  try {
+    const [permissions, users, depts] = await Promise.all([
+      getFilePermissionList(id),
+      getSimpleUserList(),
+      getSimpleDeptList()
+    ])
+    list.value = permissions
+    userList.value = users
+    deptList.value = depts
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    list.value = await getFilePermissionList(nodeId.value)
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 获得共享对象名称 */
+function getSubjectName(row: OaFilePermissionRespVO) {
+  return row.subjectType === OA_FILE_SUBJECT_TYPE.USER
+    ? userList.value.find((item) => item.id === row.subjectId)?.nickname
+    : deptList.value.find((item) => item.id === row.subjectId)?.name
+}
+
+/** 新增或编辑共享权限 */
+function handleForm(row?: OaFilePermissionRespVO) {
+  formRef.value?.open(nodeId.value, row)
+}
+
+/** 共享变更后刷新列表 */
+async function handleSuccess() {
+  await handleRefresh()
+  emit('success')
+}
+
+/** 取消共享 */
+async function handleDelete(id: number) {
+  try {
+    // 取消共享的二次确认
+    await message.delConfirm('是否取消该共享权限？')
+  } catch {
+    return
+  }
+  // 发起取消共享
+  loading.value = true
+  try {
+    await deleteFilePermission(id)
+    message.success('取消成功')
+    await handleSuccess()
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 供父组件打开弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" title="共享设置" width="850px">
+    <!-- 列表操作 -->
+    <ElButton type="primary" plain class="mb-16px" :disabled="loading" @click="handleForm()">
+      <Icon icon="ep:plus" /> 新增
+    </ElButton>
+    <!-- 共享权限列表 -->
+    <ElTable v-loading="loading" :data="list">
+      <ElTableColumn label="类型" width="80">
+        <template #default="{ row }">
+          {{ getDictLabel(DICT_TYPE.OA_FILE_SUBJECT_TYPE, row.subjectType) }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="共享对象" min-width="140" show-overflow-tooltip>
+        <template #default="{ row }">{{ getSubjectName(row) }}</template>
+      </ElTableColumn>
+      <ElTableColumn label="权限" width="90">
+        <template #default="{ row }">
+          {{ getDictLabel(DICT_TYPE.OA_FILE_PERMISSION_LEVEL, row.level) }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="继承" width="70">
+        <template #default="{ row }">
+          <DictTag :type="DICT_TYPE.INFRA_BOOLEAN_STRING" :value="row.inherit" />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn
+        label="到期时间"
+        prop="expireTime"
+        :formatter="dateTimeColumnFormatter"
+        width="165"
+      />
+      <ElTableColumn label="操作" align="center" width="150">
+        <template #default="{ row }">
+          <ElButton :disabled="loading" link type="primary" @click="handleForm(row)">
+            修改
+          </ElButton>
+          <ElButton :disabled="loading" link type="danger" @click="handleDelete(row.id)">
+            取消共享
+          </ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+    <template #footer>
+      <ElButton @click="dialogVisible = false">关 闭</ElButton>
+    </template>
+
+    <!-- 新增、修改共享权限 -->
+    <OaFilePermissionForm ref="formRef" @success="handleSuccess" />
+  </Dialog>
+</template>

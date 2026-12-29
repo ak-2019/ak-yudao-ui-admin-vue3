@@ -1,0 +1,382 @@
+<!-- 盘点任务新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { MesWmStockTakingPlanRespVO } from '@/api/mes/wm/stocktaking/plan'
+import type {
+  MesWmStockTakingTaskRespVO,
+  MesWmStockTakingTaskSaveReqVO
+} from '@/api/mes/wm/stocktaking/task'
+
+import { generateAutoCode } from '@/api/mes/md/auto-code/record'
+import {
+  createStockTaking,
+  finishStockTaking,
+  getStockTaking,
+  submitStockTaking,
+  updateStockTaking
+} from '@/api/mes/wm/stocktaking/task'
+import { getCurrentUserId } from '@/utils/auth'
+import {
+  DICT_TYPE,
+  MesAutoCodeRuleCode,
+  MesWmStockTakingTaskStatusEnum,
+  MesWmStockTakingTypeEnum
+} from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+import { StockTakingPlanSelect } from '@/views/mes/wm/stocktaking/plan/components'
+import { UserDialogSelect } from '@/views/system/user/components'
+
+import StockTakingTaskLineList from './line-list.vue'
+import StockTakingTaskResultList from './result-list.vue'
+
+defineOptions({ name: 'StockTakingForm' })
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const formType = ref<string>('create') // create / update / submit / execute / detail
+const isEditable = computed(() => ['create', 'update'].includes(formType.value))
+const isSubmit = computed(() => formType.value === 'submit')
+const isExecute = computed(() => formType.value === 'execute') // 执行盘点模式
+const isDetail = computed(() => ['detail', 'submit', 'execute'].includes(formType.value)) // 表单只读
+const resultVisible = computed(
+  () => formData.value.status && formData.value.status !== MesWmStockTakingTaskStatusEnum.PREPARE
+)
+const title = computed(() => {
+  const titles: Record<string, string> = {
+    create: '新增盘点任务',
+    update: '编辑盘点任务',
+    submit: '提交盘点任务',
+    execute: '执行盘点',
+    detail: '盘点任务详情'
+  }
+  return titles[formType.value] || formType.value
+})
+const formLoading = ref(false)
+const defaultData: Partial<MesWmStockTakingTaskRespVO> = {
+  id: undefined,
+  code: undefined,
+  name: undefined,
+  takingDate: undefined,
+  type: undefined,
+  status: undefined,
+  userId: undefined,
+  userNickname: undefined,
+  planId: undefined,
+  startTime: undefined,
+  endTime: undefined,
+  blindFlag: false,
+  frozen: false,
+  remark: undefined
+}
+const formData = ref<Partial<MesWmStockTakingTaskRespVO>>({ ...defaultData })
+const formRules = reactive<FormRules>({
+  code: [{ required: true, message: '任务编码不能为空', trigger: 'blur' }],
+  name: [{ required: true, message: '任务名称不能为空', trigger: 'blur' }],
+  planId: [{ required: true, message: '盘点方案不能为空', trigger: 'change' }],
+  type: [{ required: true, message: '盘点类型不能为空', trigger: 'change' }],
+  takingDate: [{ required: true, message: '盘点日期不能为空', trigger: 'change' }],
+  blindFlag: [{ required: true, message: '是否盲盘不能为空', trigger: 'change' }],
+  frozen: [{ required: true, message: '是否冻结库存不能为空', trigger: 'change' }],
+  userId: [{ required: true, message: '盘点人不能为空', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>()
+const activeTab = ref('lines')
+const originalFormData = ref<string>('') // 原始表单数据快照，用于脏检查
+
+/** 打开表单 */
+async function open(type: string, id?: number) {
+  dialogVisible.value = true
+  formType.value = type
+  activeTab.value = type === 'execute' ? 'results' : 'lines'
+  resetForm()
+  if (id) {
+    formLoading.value = true
+    try {
+      const data = await getStockTaking(id)
+      if (!data) {
+        message.warning('记录不存在或已删除')
+        dialogVisible.value = false
+        return
+      }
+      formData.value = data
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  } else {
+    // 新建时，默认设置当前登录用户为盘点人
+    formData.value.userId = getCurrentUserId()
+  }
+  // 保存原始数据快照
+  originalFormData.value = JSON.stringify(formData.value)
+}
+
+/** 生成任务编码 */
+async function generateCode() {
+  formData.value.code = await generateAutoCode(MesAutoCodeRuleCode.WM_STOCK_TAKING_CODE)
+}
+
+/** 方案变化处理 */
+function handlePlanChange(plan?: MesWmStockTakingPlanRespVO) {
+  if (!plan) {
+    return
+  }
+  formData.value.name = plan.name
+  formData.value.type = plan.type
+  formData.value.startTime = plan.startTime
+  formData.value.endTime = plan.endTime
+  formData.value.blindFlag = !!plan.blindFlag
+  formData.value.frozen = !!plan.frozen
+}
+
+/** 提交表单（create/update 模式） */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    const data = formData.value as MesWmStockTakingTaskSaveReqVO
+    if (formType.value === 'create') {
+      const res = await createStockTaking(data)
+      message.success('操作成功')
+      // 创建成功后，更新表单数据和状态为编辑模式
+      formData.value.id = res
+      formData.value.status = MesWmStockTakingTaskStatusEnum.PREPARE
+      formType.value = 'update'
+    } else {
+      await updateStockTaking(data)
+      message.success('操作成功')
+    }
+    // 更新快照
+    originalFormData.value = JSON.stringify(formData.value)
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 提交操作：表单修改过则先保存，再提交 */
+async function handleSubmit() {
+  // 校验表单：编辑模式下可能先保存表单修改
+  if (isEditable.value) {
+    const valid = await formRef.value?.validate(() => undefined)
+    if (!valid) {
+      return
+    }
+  }
+  try {
+    await message.confirm('确认提交该盘点任务？【提交后将不能修改】')
+  } catch {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 1. 编辑模式下，表单有修改时先保存
+    if (isEditable.value && JSON.stringify(formData.value) !== originalFormData.value) {
+      const data = formData.value as MesWmStockTakingTaskSaveReqVO
+      await updateStockTaking(data)
+    }
+    // 2. 提交任务
+    await submitStockTaking(formData.value.id!)
+    message.success('提交成功')
+    dialogVisible.value = false
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 执行盘点 */
+async function handleExecute() {
+  try {
+    await message.confirm('确认执行盘点操作？')
+  } catch {
+    return
+  }
+  formLoading.value = true
+  try {
+    await finishStockTaking(formData.value.id!)
+    message.success('执行盘点成功')
+    dialogVisible.value = false
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = { ...defaultData }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog :title="title" v-model="dialogVisible" width="960px">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="110px"
+      v-loading="formLoading"
+      :disabled="isDetail"
+    >
+      <ElRow>
+        <ElCol :span="24">
+          <ElFormItem label="任务编码" prop="code">
+            <ElInput v-model="formData.code" placeholder="请输入任务编码" :disabled="isDetail">
+              <template #append>
+                <ElButton @click="generateCode">生成</ElButton>
+              </template>
+            </ElInput>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="任务名称" prop="name">
+            <ElInput v-model="formData.name" placeholder="请输入任务名称" :disabled="isDetail" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="盘点方案" prop="planId">
+            <StockTakingPlanSelect
+              v-model="formData.planId"
+              :disabled="isDetail"
+              @change="handlePlanChange"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="盘点类型" prop="type">
+            <ElSelect
+              v-model="formData.type"
+              placeholder="请选择盘点类型"
+              class="!w-full"
+              :disabled="isDetail"
+            >
+              <ElOption
+                v-for="dict in getIntDictOptions(DICT_TYPE.MES_WM_STOCK_TAKING_TYPE)"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8" v-if="formData.type === MesWmStockTakingTypeEnum.DYNAMIC">
+          <ElFormItem label="开始时间" prop="startTime">
+            <ElDatePicker
+              v-model="formData.startTime"
+              type="datetime"
+              value-format="x"
+              placeholder="请选择开始时间"
+              class="!w-full"
+              :disabled="isDetail"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8" v-if="formData.type === MesWmStockTakingTypeEnum.DYNAMIC">
+          <ElFormItem label="结束时间" prop="endTime">
+            <ElDatePicker
+              v-model="formData.endTime"
+              type="datetime"
+              value-format="x"
+              placeholder="请选择结束时间"
+              class="!w-full"
+              :disabled="isDetail"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="盘点日期" prop="takingDate">
+            <ElDatePicker
+              v-model="formData.takingDate"
+              type="date"
+              value-format="x"
+              placeholder="请选择盘点日期"
+              class="!w-full"
+              :disabled="isDetail"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="是否盲盘" prop="blindFlag">
+            <ElSwitch v-model="formData.blindFlag" :disabled="isDetail" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="是否冻结库存" prop="frozen">
+            <ElSwitch v-model="formData.frozen" :disabled="isDetail" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="盘点人" prop="userId">
+            <UserDialogSelect v-model="formData.userId" :disabled="isDetail" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="24">
+          <ElFormItem label="备注" prop="remark">
+            <ElInput
+              v-model="formData.remark"
+              type="textarea"
+              placeholder="请输入备注"
+              :disabled="isDetail"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+    </ElForm>
+
+    <ElTabs v-if="formData.id" v-model="activeTab" type="border-card" class="mt-16px">
+      <ElTabPane v-if="!formData.blindFlag" label="盘点清单" name="lines">
+        <StockTakingTaskLineList :task-id="formData.id" :form-type="formType" />
+      </ElTabPane>
+      <ElTabPane v-if="resultVisible || isExecute" label="盘点结果" name="results">
+        <StockTakingTaskResultList
+          ref="resultListRef"
+          :task-id="formData.id"
+          :form-type="isExecute ? 'execute' : 'detail'"
+        />
+      </ElTabPane>
+    </ElTabs>
+
+    <template #footer>
+      <ElButton v-if="isEditable" @click="submitForm" type="primary" :disabled="formLoading">
+        保 存
+      </ElButton>
+      <ElButton
+        v-if="isEditable && formData.status === MesWmStockTakingTaskStatusEnum.PREPARE"
+        @click="handleSubmit"
+        type="warning"
+        :disabled="formLoading"
+      >
+        提 交
+      </ElButton>
+      <ElButton v-if="isSubmit" @click="handleSubmit" type="warning" :disabled="formLoading">
+        提 交
+      </ElButton>
+      <ElButton
+        v-if="isExecute"
+        v-hasPermi="['mes:wm-stock-taking-task:finish']"
+        @click="handleExecute"
+        type="primary"
+        :disabled="formLoading"
+      >
+        执行盘点
+      </ElButton>
+      <ElButton @click="dialogVisible = false">关 闭</ElButton>
+    </template>
+  </Dialog>
+</template>

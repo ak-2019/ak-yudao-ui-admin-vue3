@@ -1,0 +1,90 @@
+<!-- 长期记忆编辑表单 -->
+<script setup lang="ts">
+import type { FormInstance } from 'element-plus'
+import { getMemory, updateMemory } from '@/api/ai/memory'
+
+defineOptions({ name: 'AiMemoryForm' })
+
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const formLoading = ref(false)
+const formData = ref({
+  id: 0,
+  content: ''
+})
+const formRules = reactive({
+  content: [{ required: true, whitespace: true, message: '记忆内容不能为空', trigger: 'blur' }]
+})
+const formRef = ref<FormInstance>()
+
+/** 打开弹窗 */
+async function open(id: number) {
+  dialogVisible.value = true
+  formData.value = { id, content: '' }
+  formRef.value?.resetFields()
+  formLoading.value = true
+  try {
+    const data = await getMemory(id)
+    // 打开前已被删除
+    if (!data) {
+      message.warning('该记忆不存在或已被删除')
+      dialogVisible.value = false
+      return
+    }
+    formData.value = { id: data.id, content: data.content }
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  // 提交请求：归属与归档进度由服务端维护
+  formLoading.value = true
+  try {
+    await updateMemory(formData.value)
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog title="修改长期记忆" v-model="dialogVisible" width="1000px">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="80px"
+      v-loading="formLoading"
+    >
+      <ElFormItem label="记忆内容" prop="content">
+        <ElInput
+          v-model="formData.content"
+          type="textarea"
+          :rows="20"
+          placeholder="请输入记忆内容"
+        />
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton @click="submitForm" type="primary" :disabled="formLoading">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

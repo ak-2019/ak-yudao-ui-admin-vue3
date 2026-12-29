@@ -1,419 +1,59 @@
-<template>
-  <doc-alert title="【员工】员工管理" url="https://doc.iocoder.cn/hrm/employee/" />
-
-  <ContentWrap>
-    <el-alert
-      v-if="queryParams.surveyType === HrmEmployeeSurveyType.ENTRY"
-      title="当前筛选：本月入职员工"
-      type="info"
-      show-icon
-      class="mb-12px"
-      @close="resetQuery"
-    />
-    <!-- 搜索工作栏 -->
-    <el-form
-      ref="queryFormRef"
-      :inline="true"
-      :model="queryParams"
-      class="-mb-15px"
-      label-width="82px"
-    >
-      <el-form-item label="员工姓名" prop="name">
-        <el-input
-          v-model="queryParams.name"
-          clearable
-          placeholder="请输入员工姓名"
-          class="!w-220px"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="手机号" prop="mobile">
-        <el-input
-          v-model="queryParams.mobile"
-          clearable
-          placeholder="请输入手机号"
-          class="!w-220px"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="性别" prop="sex">
-        <el-select v-model="queryParams.sex" clearable placeholder="请选择性别" class="!w-220px">
-          <el-option
-            v-for="dict in getIntDictOptions(DICT_TYPE.SYSTEM_USER_SEX)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="入职时间" prop="entryTime">
-        <el-date-picker
-          v-model="queryParams.entryTime"
-          :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
-          type="datetimerange"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          start-placeholder="开始时间"
-          end-placeholder="结束时间"
-          class="!w-220px"
-        />
-      </el-form-item>
-      <el-form-item v-show="showMoreQuery" label="工号" prop="jobNumber">
-        <el-input
-          v-model="queryParams.jobNumber"
-          clearable
-          placeholder="请输入工号"
-          class="!w-220px"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item v-show="showMoreQuery" label="部门" prop="deptId">
-        <DeptSelect v-model="queryParams.deptId" class="!w-220px" />
-      </el-form-item>
-      <el-form-item v-show="showMoreQuery" label="岗位" prop="postName">
-        <el-input
-          v-model="queryParams.postName"
-          clearable
-          placeholder="请输入岗位"
-          class="!w-220px"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item v-show="showMoreQuery" label="转正时间" prop="regularTime">
-        <el-date-picker
-          v-model="queryParams.regularTime"
-          :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
-          type="datetimerange"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          start-placeholder="开始时间"
-          end-placeholder="结束时间"
-          class="!w-220px"
-        />
-      </el-form-item>
-      <el-form-item v-show="showMoreQuery" label="工作地点" prop="workAddress">
-        <el-input
-          v-model="queryParams.workAddress"
-          clearable
-          placeholder="请输入工作地点"
-          class="!w-220px"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item v-show="showMoreQuery" label="招聘渠道" prop="channelId">
-        <RecruitChannelSelect v-model="queryParams.channelId" class="!w-220px" />
-      </el-form-item>
-      <el-form-item v-show="showMoreQuery" label="聘用形式" prop="type">
-        <el-select
-          v-model="queryParams.type"
-          clearable
-          placeholder="请选择聘用形式"
-          class="!w-220px"
-        >
-          <el-option
-            v-for="dict in getIntDictOptions(DICT_TYPE.HRM_EMPLOYEE_TYPE)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery">
-          <Icon icon="ep:search" class="mr-5px" />
-          搜索
-        </el-button>
-        <el-button @click="resetQuery">
-          <Icon icon="ep:refresh" class="mr-5px" />
-          重置
-        </el-button>
-        <el-button link type="primary" @click="showMoreQuery = !showMoreQuery">
-          <Icon class="mr-5px" :icon="showMoreQuery ? 'ep:arrow-up' : 'ep:arrow-down'" />
-          {{ showMoreQuery ? '收起' : '展开' }}
-        </el-button>
-        <el-button
-          v-hasPermi="['hrm:employee:create']"
-          type="primary"
-          plain
-          @click="openForm('create')"
-        >
-          <Icon icon="ep:plus" class="mr-5px" />
-          新增
-        </el-button>
-        <el-button
-          v-hasPermi="['hrm:employee:create']"
-          type="primary"
-          plain
-          @click="openCreateFromUser"
-        >
-          <Icon icon="ep:user-filled" class="mr-5px" />
-          从后台用户建档
-        </el-button>
-        <el-button v-hasPermi="['hrm:employee:import']" type="warning" plain @click="handleImport">
-          <Icon icon="ep:upload" class="mr-5px" />
-          导入
-        </el-button>
-        <el-button
-          v-hasPermi="['hrm:employee:export']"
-          type="success"
-          plain
-          :loading="exportLoading"
-          @click="handleExport()"
-        >
-          <Icon icon="ep:download" class="mr-5px" />
-          导出
-        </el-button>
-        <el-dropdown
-          v-if="
-            checkPermi([
-              'hrm:insurance:employee-info:update',
-              'hrm:employee:delete',
-              'hrm:employee:update'
-            ])
-          "
-          :disabled="checkedIds.length === 0"
-          class="ml-12px"
-          @command="handleBatchCommand"
-        >
-          <el-button
-            :disabled="checkedIds.length === 0"
-            :loading="batchDeleteLoading"
-            plain
-            type="primary"
-          >
-            <Icon icon="ep:operation" class="mr-5px" />批量操作
-            <Icon icon="ep:arrow-down" class="ml-5px" />
-          </el-button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item
-                v-if="checkPermi(['hrm:insurance:employee-info:update'])"
-                command="insurance-scheme"
-              >
-                设置参保方案
-              </el-dropdown-item>
-              <el-dropdown-item v-if="checkPermi(['hrm:employee:delete'])" command="delete">
-                批量删除
-              </el-dropdown-item>
-              <el-dropdown-item
-                v-if="checkPermi(['hrm:employee:update'])"
-                command="send-profile-fill-message"
-              >
-                发送填写档案通知
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap>
-    <el-tabs v-model="activeStatus" @tab-click="handleStatusTabClick">
-      <el-tab-pane v-for="item in statusTabOptions" :key="item.value" :name="item.value">
-        <template #label>
-          {{ item.label }}
-          <span class="text-[var(--el-text-color-secondary)]">（{{ item.count }}）</span>
-        </template>
-      </el-tab-pane>
-    </el-tabs>
-
-    <el-table
-      v-loading="loading"
-      :data="list"
-      :show-overflow-tooltip="true"
-      :stripe="true"
-      @selection-change="handleSelectionChange"
-    >
-      <el-table-column type="selection" width="50" />
-      <el-table-column label="员工姓名" align="center" prop="name" fixed="left" min-width="120">
-        <template #default="{ row }">
-          <el-link type="primary" underline="never" @click="openDetail(row.id)">
-            {{ row.name }}
-          </el-link>
-        </template>
-      </el-table-column>
-      <el-table-column label="手机号" align="center" prop="mobile" min-width="130" />
-      <el-table-column label="招聘渠道" align="center" prop="channelName" min-width="120">
-        <template #default="{ row }">{{ row.channelName || '-' }}</template>
-      </el-table-column>
-      <el-table-column label="性别" align="center" prop="sex" width="80">
-        <template #default="{ row }">
-          <dict-tag v-if="row.sex != null" :type="DICT_TYPE.SYSTEM_USER_SEX" :value="row.sex" />
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column
-        label="入职时间"
-        align="center"
-        prop="entryTime"
-        width="180"
-        :formatter="dateFormatter"
-      />
-      <el-table-column label="部门" align="center" prop="deptName" min-width="120" />
-      <el-table-column label="工号" align="center" prop="jobNumber" min-width="120" />
-      <el-table-column label="岗位" align="center" prop="postName" min-width="130" />
-      <el-table-column label="直属上级" align="center" prop="leaderEmployeeName" min-width="120" />
-      <el-table-column label="聘用形式" align="center" prop="type" width="100">
-        <template #default="{ row }">
-          <dict-tag v-if="row.type != null" :type="DICT_TYPE.HRM_EMPLOYEE_TYPE" :value="row.type" />
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="员工状态" align="center" prop="status" width="100">
-        <template #default="{ row }">
-          <dict-tag
-            v-if="row.status != null"
-            :type="DICT_TYPE.HRM_EMPLOYEE_STATUS"
-            :value="row.status"
-          />
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="入职状态" align="center" prop="entryStatus" width="100">
-        <template #default="{ row }">
-          <dict-tag
-            v-if="row.entryStatus != null"
-            :type="DICT_TYPE.HRM_EMPLOYEE_ENTRY_STATUS"
-            :value="row.entryStatus"
-          />
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column
-        label="转正时间"
-        align="center"
-        prop="regularTime"
-        width="180"
-        :formatter="dateFormatter"
-      />
-      <el-table-column label="工作地点" align="center" prop="workAddress" min-width="140" />
-      <el-table-column label="银行卡号" align="center" prop="salaryCardNumber" min-width="170" />
-      <el-table-column label="开户地区" align="center" prop="salaryCardAreaName" min-width="180" />
-      <el-table-column label="银行名称" align="center" prop="salaryCardBankName" min-width="140" />
-      <el-table-column
-        label="开户支行"
-        align="center"
-        prop="salaryCardBankBranchName"
-        min-width="160"
-      />
-      <el-table-column
-        label="个人社保账号"
-        align="center"
-        prop="socialSecurityNumber"
-        min-width="150"
-      />
-      <el-table-column
-        label="个人公积金账号"
-        align="center"
-        prop="accumulationFundNumber"
-        min-width="160"
-      />
-      <el-table-column label="操作" align="center" width="140" fixed="right">
-        <template #default="{ row }">
-          <el-button
-            v-hasPermi="['hrm:employee:update']"
-            link
-            type="primary"
-            @click="openForm('update', row.id)"
-          >
-            编辑
-          </el-button>
-          <el-dropdown
-            v-if="getEmployeeMoreActions(row).length"
-            class="!align-middle ml-12px"
-            @command="(command) => handleMoreCommand(command, row)"
-          >
-            <el-button link type="primary">更多</el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item
-                  v-for="(action, index) in getEmployeeMoreActions(row)"
-                  :key="action.command"
-                  :command="action.command"
-                  :divided="index > 0 && action.command === 'delete'"
-                >
-                  {{ action.label }}
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </template>
-      </el-table-column>
-    </el-table>
-    <!-- 分页 -->
-    <Pagination
-      v-model:page="queryParams.pageNo"
-      v-model:limit="queryParams.pageSize"
-      :total="total"
-      @pagination="getList"
-    />
-  </ContentWrap>
-
-  <!-- 表单弹窗：添加/修改 -->
-  <EmployeeForm ref="formRef" @success="handleEmployeeChanged" />
-  <!-- 表单弹窗：从后台用户批量建档 -->
-  <EmployeeCreateFromUserForm ref="createFromUserFormRef" @success="handleEmployeeChanged" />
-  <!-- 导入弹窗 -->
-  <EmployeeImportForm ref="importFormRef" @success="handleEmployeeChanged" />
-  <!-- 表单弹窗：员工转正 -->
-  <EmployeeRegularForm ref="regularFormRef" @success="handleEmployeeChanged" />
-  <!-- 表单弹窗：员工调岗 -->
-  <EmployeeTransferForm ref="transferFormRef" @success="handleEmployeeChanged" />
-  <!-- 表单弹窗：员工晋升 -->
-  <EmployeePromoteForm ref="promoteFormRef" @success="handleEmployeeChanged" />
-  <!-- 表单弹窗：员工降级 -->
-  <EmployeeDemoteForm ref="demoteFormRef" @success="handleEmployeeChanged" />
-  <!-- 表单弹窗：员工转为全职 -->
-  <EmployeeFullTimeForm ref="fullTimeFormRef" @success="handleEmployeeChanged" />
-  <!-- 表单弹窗：员工离职 -->
-  <EmployeeQuitForm ref="quitFormRef" @success="handleEmployeeChanged" />
-  <!-- 表单弹窗：设置参保方案 -->
-  <EmployeeInsuranceSchemeForm ref="insuranceSchemeFormRef" @success="handleEmployeeChanged" />
-</template>
-
+<!-- 员工档案列表页 -->
 <script lang="ts" setup>
-import { parseId, isPositiveId } from '@/utils/id'
+import type { FormInstance, TabsPaneContext } from 'element-plus'
+import type { HrmEmployeeRespVO, HrmEmployeeStatusCountRespVO } from '@/api/hrm/employee'
 
-import { ElMessageBox, type FormInstance, type TabsPaneContext } from 'element-plus'
-import { DICT_TYPE, getDictLabel, getIntDictOptions } from '@/utils/dict'
-import download from '@/utils/download'
-import { dateFormatter } from '@/utils/formatTime'
-import { checkPermi } from '@/utils/permission'
-import * as EmployeeApi from '@/api/hrm/employee'
-import DeptSelect from '@/views/system/dept/components/DeptSelect.vue'
-import RecruitChannelSelect from '@/views/hrm/recruit/channel/components/RecruitChannelSelect.vue'
+import { ElMessageBox } from 'element-plus'
+
+import { parseId, isPositiveId } from '@/utils'
 import {
+  DICT_TYPE,
   HrmEmployeeEntryStatus,
   HrmEmployeeStatus,
   HrmEmployeeStatusTab,
   HrmEmployeeSurveyType,
   HrmEmployeeTodoType
-} from '@/views/hrm/utils/constants'
-import EmployeeDemoteForm from './EmployeeDemoteForm.vue'
-import EmployeeCreateFromUserForm from './EmployeeCreateFromUserForm.vue'
-import EmployeeForm from './EmployeeForm.vue'
-import EmployeeFullTimeForm from './EmployeeFullTimeForm.vue'
-import EmployeeImportForm from './EmployeeImportForm.vue'
-import EmployeePromoteForm from './EmployeePromoteForm.vue'
-import EmployeeQuitForm from './EmployeeQuitForm.vue'
-import EmployeeRegularForm from './EmployeeRegularForm.vue'
-import EmployeeTransferForm from './EmployeeTransferForm.vue'
-import EmployeeInsuranceSchemeForm from './EmployeeInsuranceSchemeForm.vue'
+} from '@/utils/constants'
+import { getDictLabel, getIntDictOptions } from '@/utils/dict'
+import download from '@/utils/download'
+import { dateTimeColumnFormatter } from '@/utils/date'
+import { checkPermi } from '@/utils/permission'
+import {
+  cancelEmployeeQuit,
+  deleteEmployee,
+  deleteEmployeeList,
+  exportEmployee,
+  getEmployeePage,
+  getEmployeeStatusCount,
+  sendEmployeeProfileFillMessage
+} from '@/api/hrm/employee'
+import { DeptSelect } from '@/views/system/dept/components'
+import { RecruitChannelSelect } from '@/views/hrm/recruit/channel/components'
+
+import EmployeeDemoteForm from './employee-demote-form.vue'
+import EmployeeCreateFromUserForm from './modules/employee-create-from-user-form.vue'
+import EmployeeForm from './employee-form.vue'
+import EmployeeFullTimeForm from './employee-full-time-form.vue'
+import EmployeeImportForm from './modules/employee-import-form.vue'
+import EmployeePromoteForm from './employee-promote-form.vue'
+import EmployeeQuitForm from './employee-quit-form.vue'
+import EmployeeRegularForm from './employee-regular-form.vue'
+import EmployeeTransferForm from './employee-transfer-form.vue'
+import EmployeeInsuranceSchemeForm from './modules/employee-insurance-scheme-form.vue'
 
 defineOptions({ name: 'HrmEmployee' })
 
-const message = useMessage() // 消息弹窗
-const { t } = useI18n() // 国际化
-const router = useRouter() // 路由
-const route = useRoute() // 当前路由
+const message = useMessage()
+const router = useRouter()
+const route = useRoute()
 const employeePath = route.path // 缓存页面只响应自身路由
 
-const loading = ref(true) // 列表的加载中
-const total = ref(0) // 列表的总页数
-const list = ref<EmployeeApi.HrmEmployeeVO[]>([]) // 列表的数据
-const statusCounts = ref<EmployeeApi.HrmEmployeeStatusCountVO[]>([]) // 员工状态统计
-const activeStatus = ref(String(HrmEmployeeStatusTab.FULL_TIME)) // 当前选中的员工状态
-const showMoreQuery = ref(false) // 是否展示更多搜索条件
+const loading = ref(true)
+const total = ref(0)
+const list = ref<HrmEmployeeRespVO[]>([])
+const statusCounts = ref<HrmEmployeeStatusCountRespVO[]>([])
+const activeStatus = ref(String(HrmEmployeeStatusTab.FULL_TIME))
+const showMoreQuery = ref(false)
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
@@ -435,7 +75,7 @@ const queryParams = reactive({
   surveyType: undefined as number | undefined,
   todoType: undefined as number | undefined
 })
-const queryFormRef = ref<FormInstance>() // 搜索的表单
+const queryFormRef = ref<FormInstance>()
 const statusItems = [
   { status: HrmEmployeeStatusTab.ACTIVE, label: '在职' },
   { status: HrmEmployeeStatusTab.FULL_TIME, label: '全职' },
@@ -476,7 +116,6 @@ const statusItems = [
   { status: HrmEmployeeStatusTab.LEFT, label: '已离职' }
 ]
 
-/** 员工状态页签 */
 const statusTabOptions = computed(() => {
   const countMap = Object.fromEntries(statusCounts.value.map((item) => [item.status, item.count]))
   const items = statusItems.map((item) => ({
@@ -490,11 +129,11 @@ const statusTabOptions = computed(() => {
   return items
 })
 
-/** 查询列表 */
-async function getList() {
+/** 刷新列表 */
+async function handleRefresh() {
   loading.value = true
   try {
-    const data = await EmployeeApi.getEmployeePage(queryParams)
+    const data = await getEmployeePage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -509,12 +148,12 @@ async function getStatusCounts() {
     surveyType:
       queryParams.surveyType === HrmEmployeeSurveyType.ENTRY ? undefined : queryParams.surveyType
   }
-  statusCounts.value = await EmployeeApi.getEmployeeStatusCount(params)
+  statusCounts.value = await getEmployeeStatusCount(params)
 }
 
 /** 刷新列表和状态统计 */
 async function refreshList() {
-  await Promise.all([getList(), getStatusCounts()])
+  await Promise.all([handleRefresh(), getStatusCounts()])
 }
 
 /** 搜索按钮操作 */
@@ -524,8 +163,8 @@ function handleQuery() {
   refreshList()
 }
 
-/** 重置按钮操作 */
-function resetQuery() {
+/** 重置搜索条件 */
+function handleReset() {
   queryFormRef.value?.resetFields()
   activeStatus.value = String(HrmEmployeeStatusTab.ACTIVE)
   queryParams.statusCategory = HrmEmployeeStatusTab.ACTIVE
@@ -597,37 +236,29 @@ function applyHomeFilter() {
   const todoTypeValues: number[] = Object.values(HrmEmployeeTodoType)
   queryParams.todoType = todoTypeValues.includes(todoType) ? todoType : undefined
   const leaderEmployeeId = parseId(route.query.leaderEmployeeId)
-  queryParams.leaderEmployeeId =
-    isPositiveId(leaderEmployeeId) ? leaderEmployeeId : undefined
+  queryParams.leaderEmployeeId = isPositiveId(leaderEmployeeId) ? leaderEmployeeId : undefined
 }
 
-/** 打开详情 */
-function openDetail(id?: number) {
+const formRef = ref<InstanceType<typeof EmployeeForm>>()
+
+/** 新增或编辑员工 */
+function handleForm(type: string, id?: number) {
+  formRef.value?.open(type, id)
+}
+
+/** 查看员工详情 */
+function handleDetail(id?: number) {
   if (id === undefined) {
     return
   }
   router.push({ name: 'HrmEmployeeDetail', params: { id } })
 }
 
-const formRef = ref() // 表单 Ref
-
-/** 添加/修改操作 */
-function openForm(type: string, id?: number) {
-  formRef.value.open(type, id)
-}
-
-const createFromUserFormRef = ref<InstanceType<typeof EmployeeCreateFromUserForm>>() // 后台用户建档表单 Ref
+const createFromUserFormRef = ref<InstanceType<typeof EmployeeCreateFromUserForm>>()
 
 /** 打开从后台用户批量建档弹窗 */
 function openCreateFromUser() {
   createFromUserFormRef.value?.open()
-}
-
-const importFormRef = ref() // 导入表单 Ref
-
-/** 导入按钮操作 */
-function handleImport() {
-  importFormRef.value.open()
 }
 
 /** 打开再入职表单 */
@@ -635,13 +266,13 @@ function openRehire(id?: number) {
   if (id === undefined) {
     return
   }
-  formRef.value.open('rehire', id)
+  formRef.value?.open('rehire', id)
 }
 
-const insuranceSchemeFormRef = ref<InstanceType<typeof EmployeeInsuranceSchemeForm>>() // 参保方案表单
+const insuranceSchemeFormRef = ref<InstanceType<typeof EmployeeInsuranceSchemeForm>>()
 
 /** 获得员工的更多操作 */
-function getEmployeeMoreActions(employee: EmployeeApi.HrmEmployeeVO) {
+function getEmployeeMoreActions(employee: HrmEmployeeRespVO) {
   const actions: Array<{ command: string; label: string }> = []
   if (checkPermi(['hrm:insurance:employee-info:update']) && isEmployeeInsuranceEligible(employee)) {
     actions.push({ command: 'insurance-scheme', label: '设置参保方案' })
@@ -685,20 +316,20 @@ function getEmployeeMoreActions(employee: EmployeeApi.HrmEmployeeVO) {
   return actions
 }
 
-const regularFormRef = ref<InstanceType<typeof EmployeeRegularForm>>() // 转正表单 Ref
-const transferFormRef = ref<InstanceType<typeof EmployeeTransferForm>>() // 调岗表单 Ref
-const promoteFormRef = ref<InstanceType<typeof EmployeePromoteForm>>() // 晋升表单 Ref
-const demoteFormRef = ref<InstanceType<typeof EmployeeDemoteForm>>() // 降级表单 Ref
-const fullTimeFormRef = ref<InstanceType<typeof EmployeeFullTimeForm>>() // 转全职表单 Ref
-const quitFormRef = ref<InstanceType<typeof EmployeeQuitForm>>() // 离职表单 Ref
+const regularFormRef = ref<InstanceType<typeof EmployeeRegularForm>>()
+const transferFormRef = ref<InstanceType<typeof EmployeeTransferForm>>()
+const promoteFormRef = ref<InstanceType<typeof EmployeePromoteForm>>()
+const demoteFormRef = ref<InstanceType<typeof EmployeeDemoteForm>>()
+const fullTimeFormRef = ref<InstanceType<typeof EmployeeFullTimeForm>>()
+const quitFormRef = ref<InstanceType<typeof EmployeeQuitForm>>()
 
 /** 办理员工离职 */
-function openQuit(employee: EmployeeApi.HrmEmployeeVO) {
+function openQuit(employee: HrmEmployeeRespVO) {
   quitFormRef.value?.open(employee)
 }
 
 /** 员工更多操作 */
-async function handleMoreCommand(command: string, employee: EmployeeApi.HrmEmployeeVO) {
+async function handleMoreCommand(command: string, employee: HrmEmployeeRespVO) {
   if (!employee.id) {
     return
   }
@@ -734,7 +365,7 @@ async function handleMoreCommand(command: string, employee: EmployeeApi.HrmEmplo
   }
   // 确认入职
   if (command === 'confirm-entry') {
-    formRef.value.open('confirm', employee.id)
+    formRef.value?.open('confirm', employee.id)
     return
   }
   // 办理再入职
@@ -749,6 +380,7 @@ async function handleMoreCommand(command: string, employee: EmployeeApi.HrmEmplo
   }
   // 取消离职
   if (command === 'cancel-quit') {
+    let cancelReason: string
     try {
       const { value } = await ElMessageBox.prompt(
         `请输入取消员工“${employee.name}”离职安排的原因`,
@@ -762,10 +394,13 @@ async function handleMoreCommand(command: string, employee: EmployeeApi.HrmEmplo
           }
         }
       )
-      await EmployeeApi.cancelEmployeeQuit({ employeeId: employee.id, reason: value })
-      message.success('已取消离职')
-      await handleEmployeeChanged()
-    } catch {}
+      cancelReason = value
+    } catch {
+      return
+    }
+    await cancelEmployeeQuit({ employeeId: employee.id, reason: cancelReason })
+    message.success('已取消离职')
+    await handleEmployeeChanged()
     return
   }
   // 删除员工
@@ -781,52 +416,36 @@ async function handleEmployeeChanged() {
   await refreshList()
 }
 
-const checkedIds = ref<number[]>([]) // 选中的编号
-const checkedEmployees = ref<EmployeeApi.HrmEmployeeVO[]>([]) // 选中的员工
+const checkedIds = ref<number[]>([])
+const checkedEmployees = ref<HrmEmployeeRespVO[]>([])
 
-/** 表格选择变化操作 */
-function handleSelectionChange(rows: EmployeeApi.HrmEmployeeVO[]) {
-  checkedEmployees.value = rows
-  checkedIds.value = rows.map((row) => row.id).filter((id): id is number => id !== undefined)
-}
-
-const exportLoading = ref(false) // 导出的加载中
-
-/** 导出按钮操作 */
-async function handleExport() {
-  try {
-    // 导出的二次确认
-    await message.exportConfirm()
-    exportLoading.value = true
-    // 发起导出
-    const data = await EmployeeApi.exportEmployee(queryParams)
-    download.excel(data, '员工档案.xlsx')
-  } catch {
-  } finally {
-    exportLoading.value = false
-  }
-}
-
-/** 删除按钮操作 */
+/** 删除员工 */
 async function handleDelete(id?: number) {
   if (id === undefined) {
     return
   }
   try {
-    // 删除的二次确认
     await message.delConfirm()
-    // 发起删除
-    await EmployeeApi.deleteEmployee(id)
-    message.success(t('common.delSuccess'))
-    // 刷新列表
-    await handleEmployeeChanged()
-  } catch {}
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteEmployee(id)
+  message.success('删除成功')
+  // 刷新列表
+  await handleEmployeeChanged()
 }
 
-const batchDeleteLoading = ref(false) // 批量删除的加载中
+/** 表格选择变化操作 */
+function handleSelectionChange(rows: HrmEmployeeRespVO[]) {
+  checkedEmployees.value = rows
+  checkedIds.value = rows.map((row) => row.id).filter((id): id is number => id !== undefined)
+}
+
+const batchDeleteLoading = ref(false)
 
 /** 批量删除员工 */
-async function handleBatchDelete() {
+async function handleDeleteBatch() {
   if (!checkedIds.value.length) {
     return
   }
@@ -841,14 +460,43 @@ async function handleBatchDelete() {
         type: 'warning'
       }
     )
-    batchDeleteLoading.value = true
-    // 发起删除
-    await EmployeeApi.deleteEmployeeList(ids)
-    message.success(t('common.delSuccess'))
-    await handleEmployeeChanged()
   } catch {
+    return
+  }
+  batchDeleteLoading.value = true
+  try {
+    // 发起删除
+    await deleteEmployeeList(ids)
+    message.success('删除成功')
+    await handleEmployeeChanged()
   } finally {
     batchDeleteLoading.value = false
+  }
+}
+
+const importFormRef = ref<InstanceType<typeof EmployeeImportForm>>()
+
+/** 导入按钮操作 */
+function handleImport() {
+  importFormRef.value?.open()
+}
+
+const exportLoading = ref(false)
+
+/** 导出按钮操作 */
+async function handleExport() {
+  try {
+    await message.exportConfirm()
+  } catch {
+    return
+  }
+  exportLoading.value = true
+  try {
+    // 发起导出
+    const data = await exportEmployee(queryParams)
+    download.excel(data, '员工档案.xlsx')
+  } finally {
+    exportLoading.value = false
   }
 }
 
@@ -868,7 +516,7 @@ async function handleBatchCommand(command: string) {
     return
   }
   if (command === 'delete') {
-    await handleBatchDelete()
+    await handleDeleteBatch()
     return
   }
   if (command === 'send-profile-fill-message') {
@@ -887,15 +535,17 @@ async function handleSendArchiveFillMessage() {
       '发送填写档案通知',
       { confirmButtonText: '发送', cancelButtonText: '取消', type: 'info' }
     )
-    const result = await EmployeeApi.sendEmployeeProfileFillMessage([...checkedIds.value])
-    message.success(
-      `通知发送完成：成功 ${result.successCount} 人，跳过 ${result.skippedCount} 人，失败 ${result.failureCount} 人`
-    )
-  } catch {}
+  } catch {
+    return
+  }
+  const result = await sendEmployeeProfileFillMessage([...checkedIds.value])
+  message.success(
+    `通知发送完成：成功 ${result.successCount} 人，跳过 ${result.skippedCount} 人，失败 ${result.failureCount} 人`
+  )
 }
 
 /** 员工是否允许配置参保方案 */
-function isEmployeeInsuranceEligible(employee: EmployeeApi.HrmEmployeeVO) {
+function isEmployeeInsuranceEligible(employee: HrmEmployeeRespVO) {
   return (
     (employee.status === HrmEmployeeStatus.REGULAR ||
       employee.status === HrmEmployeeStatus.PROBATION) &&
@@ -922,3 +572,372 @@ watch(
   { immediate: true }
 )
 </script>
+
+<template>
+  <DocAlert title="【员工】员工管理" url="https://doc.iocoder.cn/hrm/employee/" />
+
+  <ContentWrap>
+    <ElAlert
+      v-if="queryParams.surveyType === HrmEmployeeSurveyType.ENTRY"
+      title="当前筛选：本月入职员工"
+      type="info"
+      show-icon
+      class="mb-12px"
+      @close="handleReset"
+    />
+    <!-- 搜索工作栏 -->
+    <ElForm
+      ref="queryFormRef"
+      :inline="true"
+      :model="queryParams"
+      class="-mb-15px"
+      label-width="82px"
+    >
+      <ElFormItem label="员工姓名" prop="name">
+        <ElInput
+          v-model="queryParams.name"
+          clearable
+          placeholder="请输入员工姓名"
+          class="!w-220px"
+          @keyup.enter="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem label="手机号" prop="mobile">
+        <ElInput
+          v-model="queryParams.mobile"
+          clearable
+          placeholder="请输入手机号"
+          class="!w-220px"
+          @keyup.enter="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem label="性别" prop="sex">
+        <ElSelect v-model="queryParams.sex" clearable placeholder="请选择性别" class="!w-220px">
+          <ElOption
+            v-for="dict in getIntDictOptions(DICT_TYPE.SYSTEM_USER_SEX)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="入职时间" prop="entryTime">
+        <ElDatePicker
+          v-model="queryParams.entryTime"
+          :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
+          type="datetimerange"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          start-placeholder="开始时间"
+          end-placeholder="结束时间"
+          class="!w-220px"
+        />
+      </ElFormItem>
+      <ElFormItem v-show="showMoreQuery" label="工号" prop="jobNumber">
+        <ElInput
+          v-model="queryParams.jobNumber"
+          clearable
+          placeholder="请输入工号"
+          class="!w-220px"
+          @keyup.enter="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem v-show="showMoreQuery" label="部门" prop="deptId">
+        <DeptSelect v-model="queryParams.deptId" class="!w-220px" />
+      </ElFormItem>
+      <ElFormItem v-show="showMoreQuery" label="岗位" prop="postName">
+        <ElInput
+          v-model="queryParams.postName"
+          clearable
+          placeholder="请输入岗位"
+          class="!w-220px"
+          @keyup.enter="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem v-show="showMoreQuery" label="转正时间" prop="regularTime">
+        <ElDatePicker
+          v-model="queryParams.regularTime"
+          :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
+          type="datetimerange"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          start-placeholder="开始时间"
+          end-placeholder="结束时间"
+          class="!w-220px"
+        />
+      </ElFormItem>
+      <ElFormItem v-show="showMoreQuery" label="工作地点" prop="workAddress">
+        <ElInput
+          v-model="queryParams.workAddress"
+          clearable
+          placeholder="请输入工作地点"
+          class="!w-220px"
+          @keyup.enter="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem v-show="showMoreQuery" label="招聘渠道" prop="channelId">
+        <RecruitChannelSelect v-model="queryParams.channelId" class="!w-220px" />
+      </ElFormItem>
+      <ElFormItem v-show="showMoreQuery" label="聘用形式" prop="type">
+        <ElSelect
+          v-model="queryParams.type"
+          clearable
+          placeholder="请选择聘用形式"
+          class="!w-220px"
+        >
+          <ElOption
+            v-for="dict in getIntDictOptions(DICT_TYPE.HRM_EMPLOYEE_TYPE)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery">
+          <Icon icon="ep:search" class="mr-5px" />
+          搜索
+        </ElButton>
+        <ElButton @click="handleReset">
+          <Icon icon="ep:refresh" class="mr-5px" />
+          重置
+        </ElButton>
+        <ElButton link type="primary" @click="showMoreQuery = !showMoreQuery">
+          <Icon class="mr-5px" :icon="showMoreQuery ? 'ep:arrow-up' : 'ep:arrow-down'" />
+          {{ showMoreQuery ? '收起' : '展开' }}
+        </ElButton>
+        <ElButton
+          v-hasPermi="['hrm:employee:create']"
+          type="primary"
+          plain
+          @click="handleForm('create')"
+        >
+          <Icon icon="ep:plus" class="mr-5px" />
+          新增
+        </ElButton>
+        <ElButton
+          v-hasPermi="['hrm:employee:create']"
+          type="primary"
+          plain
+          @click="openCreateFromUser"
+        >
+          <Icon icon="ep:user-filled" class="mr-5px" />
+          从后台用户建档
+        </ElButton>
+        <ElButton v-hasPermi="['hrm:employee:import']" type="warning" plain @click="handleImport">
+          <Icon icon="ep:upload" class="mr-5px" />
+          导入
+        </ElButton>
+        <ElButton
+          v-hasPermi="['hrm:employee:export']"
+          type="success"
+          plain
+          :loading="exportLoading"
+          @click="handleExport()"
+        >
+          <Icon icon="ep:download" class="mr-5px" />
+          导出
+        </ElButton>
+        <ElDropdown
+          v-if="
+            checkPermi([
+              'hrm:insurance:employee-info:update',
+              'hrm:employee:delete',
+              'hrm:employee:update'
+            ])
+          "
+          :disabled="checkedIds.length === 0"
+          class="ml-12px"
+          @command="handleBatchCommand"
+        >
+          <ElButton
+            :disabled="checkedIds.length === 0"
+            :loading="batchDeleteLoading"
+            plain
+            type="primary"
+          >
+            <Icon icon="ep:operation" class="mr-5px" />批量操作
+            <Icon icon="ep:arrow-down" class="ml-5px" />
+          </ElButton>
+          <template #dropdown>
+            <ElDropdownMenu>
+              <ElDropdownItem
+                v-if="checkPermi(['hrm:insurance:employee-info:update'])"
+                command="insurance-scheme"
+              >
+                设置参保方案
+              </ElDropdownItem>
+              <ElDropdownItem v-if="checkPermi(['hrm:employee:delete'])" command="delete">
+                批量删除
+              </ElDropdownItem>
+              <ElDropdownItem
+                v-if="checkPermi(['hrm:employee:update'])"
+                command="send-profile-fill-message"
+              >
+                发送填写档案通知
+              </ElDropdownItem>
+            </ElDropdownMenu>
+          </template>
+        </ElDropdown>
+      </ElFormItem>
+    </ElForm>
+  </ContentWrap>
+
+  <!-- 列表 -->
+  <ContentWrap>
+    <ElTabs v-model="activeStatus" @tab-click="handleStatusTabClick">
+      <ElTabPane v-for="item in statusTabOptions" :key="item.value" :name="item.value">
+        <template #label>
+          {{ item.label }}
+          <span class="text-[var(--el-text-color-secondary)]">（{{ item.count }}）</span>
+        </template>
+      </ElTabPane>
+    </ElTabs>
+
+    <ElTable
+      v-loading="loading"
+      :data="list"
+      :show-overflow-tooltip="true"
+      :stripe="true"
+      @selection-change="handleSelectionChange"
+    >
+      <ElTableColumn type="selection" width="50" />
+      <ElTableColumn label="员工姓名" align="center" prop="name" fixed="left" min-width="120">
+        <template #default="{ row }">
+          <ElLink type="primary" underline="never" @click="handleDetail(row.id)">
+            {{ row.name }}
+          </ElLink>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="手机号" align="center" prop="mobile" min-width="130" />
+      <ElTableColumn label="招聘渠道" align="center" prop="channelName" min-width="120">
+        <template #default="{ row }">{{ row.channelName }}</template>
+      </ElTableColumn>
+      <ElTableColumn label="性别" align="center" prop="sex" width="80">
+        <template #default="{ row }">
+          <DictTag v-if="row.sex != null" :type="DICT_TYPE.SYSTEM_USER_SEX" :value="row.sex" />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn
+        label="入职时间"
+        align="center"
+        prop="entryTime"
+        width="180"
+        :formatter="dateTimeColumnFormatter"
+      />
+      <ElTableColumn label="部门" align="center" prop="deptName" min-width="120" />
+      <ElTableColumn label="工号" align="center" prop="jobNumber" min-width="120" />
+      <ElTableColumn label="岗位" align="center" prop="postName" min-width="130" />
+      <ElTableColumn label="直属上级" align="center" prop="leaderEmployeeName" min-width="120" />
+      <ElTableColumn label="聘用形式" align="center" prop="type" width="100">
+        <template #default="{ row }">
+          <DictTag v-if="row.type != null" :type="DICT_TYPE.HRM_EMPLOYEE_TYPE" :value="row.type" />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="员工状态" align="center" prop="status" width="100">
+        <template #default="{ row }">
+          <DictTag
+            v-if="row.status != null"
+            :type="DICT_TYPE.HRM_EMPLOYEE_STATUS"
+            :value="row.status"
+          />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="入职状态" align="center" prop="entryStatus" width="100">
+        <template #default="{ row }">
+          <DictTag
+            v-if="row.entryStatus != null"
+            :type="DICT_TYPE.HRM_EMPLOYEE_ENTRY_STATUS"
+            :value="row.entryStatus"
+          />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn
+        label="转正时间"
+        align="center"
+        prop="regularTime"
+        width="180"
+        :formatter="dateTimeColumnFormatter"
+      />
+      <ElTableColumn label="工作地点" align="center" prop="workAddress" min-width="140" />
+      <ElTableColumn label="银行卡号" align="center" prop="salaryCardNumber" min-width="170" />
+      <ElTableColumn label="开户地区" align="center" prop="salaryCardAreaName" min-width="180" />
+      <ElTableColumn label="银行名称" align="center" prop="salaryCardBankName" min-width="140" />
+      <ElTableColumn
+        label="开户支行"
+        align="center"
+        prop="salaryCardBankBranchName"
+        min-width="160"
+      />
+      <ElTableColumn
+        label="个人社保账号"
+        align="center"
+        prop="socialSecurityNumber"
+        min-width="150"
+      />
+      <ElTableColumn
+        label="个人公积金账号"
+        align="center"
+        prop="accumulationFundNumber"
+        min-width="160"
+      />
+      <ElTableColumn label="操作" align="center" width="140" fixed="right">
+        <template #default="{ row }">
+          <ElButton
+            v-hasPermi="['hrm:employee:update']"
+            link
+            type="primary"
+            @click="handleForm('update', row.id)"
+          >
+            编辑
+          </ElButton>
+          <ElDropdown
+            v-if="getEmployeeMoreActions(row).length"
+            class="!align-middle ml-12px"
+            @command="(command) => handleMoreCommand(command, row)"
+          >
+            <ElButton link type="primary">更多</ElButton>
+            <template #dropdown>
+              <ElDropdownMenu>
+                <ElDropdownItem
+                  v-for="(action, index) in getEmployeeMoreActions(row)"
+                  :key="action.command"
+                  :command="action.command"
+                  :divided="index > 0 && action.command === 'delete'"
+                >
+                  {{ action.label }}
+                </ElDropdownItem>
+              </ElDropdownMenu>
+            </template>
+          </ElDropdown>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+    <!-- 分页 -->
+    <Pagination
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      :total="total"
+      @pagination="handleRefresh"
+    />
+  </ContentWrap>
+
+  <!-- 表单弹窗：添加/修改 -->
+  <EmployeeForm ref="formRef" @success="handleEmployeeChanged" />
+  <!-- 表单弹窗：从后台用户批量建档 -->
+  <EmployeeCreateFromUserForm ref="createFromUserFormRef" @success="handleEmployeeChanged" />
+  <!-- 导入弹窗 -->
+  <EmployeeImportForm ref="importFormRef" @success="handleEmployeeChanged" />
+  <!-- 表单弹窗：员工转正 -->
+  <EmployeeRegularForm ref="regularFormRef" @success="handleEmployeeChanged" />
+  <!-- 表单弹窗：员工调岗 -->
+  <EmployeeTransferForm ref="transferFormRef" @success="handleEmployeeChanged" />
+  <!-- 表单弹窗：员工晋升 -->
+  <EmployeePromoteForm ref="promoteFormRef" @success="handleEmployeeChanged" />
+  <!-- 表单弹窗：员工降级 -->
+  <EmployeeDemoteForm ref="demoteFormRef" @success="handleEmployeeChanged" />
+  <!-- 表单弹窗：员工转为全职 -->
+  <EmployeeFullTimeForm ref="fullTimeFormRef" @success="handleEmployeeChanged" />
+  <!-- 表单弹窗：员工离职 -->
+  <EmployeeQuitForm ref="quitFormRef" @success="handleEmployeeChanged" />
+  <!-- 表单弹窗：设置参保方案 -->
+  <EmployeeInsuranceSchemeForm ref="insuranceSchemeFormRef" @success="handleEmployeeChanged" />
+</template>

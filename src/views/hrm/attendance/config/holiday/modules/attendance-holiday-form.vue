@@ -1,0 +1,126 @@
+<!-- 考勤节假日表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+import type { HrmAttendanceHolidaySaveReqVO } from '@/api/hrm/attendance/holiday'
+import { DICT_TYPE, HrmAttendanceHolidayType } from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+import {
+  createAttendanceHoliday,
+  getAttendanceHoliday,
+  updateAttendanceHoliday
+} from '@/api/hrm/attendance/holiday'
+
+defineOptions({ name: 'HrmAttendanceHolidayForm' })
+
+const emit = defineEmits<{
+  success: []
+}>() // 定义组件事件
+
+const message = useMessage() // 消息弹窗
+
+const dialogVisible = ref(false) // 弹窗的是否展示
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}节假日`) // 弹窗的标题
+const formLoading = ref(false) // 表单的加载中
+const formData = ref<HrmAttendanceHolidaySaveReqVO>({
+  id: undefined,
+  date: undefined,
+  type: HrmAttendanceHolidayType.REST
+})
+const formRules = reactive<FormRules>({
+  date: [{ required: true, message: '日期不能为空', trigger: 'change' }],
+  type: [{ required: true, message: '日期类型不能为空', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>() // 表单 Ref
+
+/** 打开弹窗 */
+async function open(id?: number) {
+  dialogVisible.value = true
+  resetForm()
+  if (id) {
+    formData.value.id = id
+    formLoading.value = true
+    try {
+      // 获取表单数据
+      formData.value = await getAttendanceHoliday(id)
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  // 提交请求
+  formLoading.value = true
+  try {
+    if (!formData.value.id) {
+      await createAttendanceHoliday(formData.value)
+    } else {
+      await updateAttendanceHoliday(formData.value)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = {
+    id: undefined,
+    date: undefined,
+    type: HrmAttendanceHolidayType.REST
+  }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :title="title" width="520">
+    <ElForm
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="88px"
+    >
+      <ElFormItem label="日期" prop="date">
+        <ElDatePicker
+          v-model="formData.date"
+          type="date"
+          value-format="x"
+          placeholder="请选择日期"
+          class="!w-1/1"
+        />
+      </ElFormItem>
+      <ElFormItem label="日期类型" prop="type">
+        <ElSelect v-model="formData.type" placeholder="请选择日期类型" class="!w-1/1">
+          <ElOption
+            v-for="dict in getIntDictOptions(DICT_TYPE.HRM_ATTENDANCE_HOLIDAY_TYPE)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

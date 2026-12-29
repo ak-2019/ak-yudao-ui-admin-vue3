@@ -1,0 +1,310 @@
+<!-- 采购入库新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { ErpPurchaseInRespVO, ErpPurchaseInSaveReqVO } from '@/api/erp/purchase/in'
+import type { ErpPurchaseOrderRespVO, PurchaseOrderItemVO } from '@/api/erp/purchase/order'
+
+import { createPurchaseIn, getPurchaseIn, updatePurchaseIn } from '@/api/erp/purchase/in'
+import { formatYuan, multiplyAmount, percentToRatio } from '@/utils'
+import { ErpAccountSelect } from '@/views/erp/finance/account/components'
+import { ErpSupplierSelect } from '@/views/erp/purchase/supplier/components'
+
+import PurchaseInItemForm from './item-form.vue'
+import PurchaseOrderInEnableList from './purchase-order-select.vue'
+
+/** 采购入库表单数据：金额参与实时计算，明细为前端表单行 */
+type PurchaseInFormData = Omit<Partial<ErpPurchaseInRespVO>, 'items'> &
+  Pick<ErpPurchaseInRespVO, 'discountPercent' | 'discountPrice' | 'totalPrice' | 'otherPrice'> & {
+    items: PurchaseOrderItemVO[]
+  }
+
+defineOptions({ name: 'PurchaseInForm' })
+const emit = defineEmits<{ success: [] }>()
+
+const { t } = useI18n()
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const formType = ref('') // 表单类型：create 新增；update 编辑；detail 详情
+const title = computed(() => (formType.value ? t('action.' + formType.value) : ''))
+const formLoading = ref(false)
+const formData = ref<PurchaseInFormData>({
+  id: undefined as number | undefined,
+  supplierId: undefined as number | undefined,
+  accountId: undefined as number | undefined,
+  orderId: undefined as number | undefined,
+  inTime: undefined,
+  remark: undefined as string | undefined,
+  fileUrl: '',
+  discountPercent: 0,
+  discountPrice: 0,
+  totalPrice: 0,
+  otherPrice: 0,
+  orderNo: undefined as string | undefined,
+  items: [] as PurchaseOrderItemVO[],
+  no: undefined as string | undefined // 入库单号，后端返回
+})
+const formRules = reactive<FormRules<PurchaseInFormData>>({
+  supplierId: [{ required: true, message: '供应商不能为空', trigger: 'change' }],
+  inTime: [{ required: true, message: '入库时间不能为空', trigger: 'blur' }],
+  accountId: [{ required: true, message: '结算账户不能为空', trigger: 'change' }]
+})
+const disabled = computed(() => formType.value === 'detail')
+const formRef = ref<FormInstance>()
+const subTabsName = ref('item')
+const itemFormRef = ref<InstanceType<typeof PurchaseInItemForm>>()
+const purchaseOrderInEnableListRef = ref<InstanceType<typeof PurchaseOrderInEnableList>>()
+
+watch(
+  () => formData.value,
+  (val) => {
+    if (!val) {
+      return
+    }
+    // 计算
+    const totalPrice = val.items.reduce((prev, curr) => prev + (curr.totalPrice || 0), 0)
+    const discountPrice =
+      val.discountPercent != null
+        ? (multiplyAmount(totalPrice, percentToRatio(val.discountPercent)) ?? 0)
+        : 0
+    formData.value.discountPrice = discountPrice
+    formData.value.totalPrice = totalPrice - discountPrice + val.otherPrice
+  },
+  { deep: true }
+)
+
+/** 打开表单 */
+async function open(type: string, id?: number) {
+  dialogVisible.value = true
+  formType.value = type
+  resetForm()
+  if (id) {
+    formLoading.value = true
+    try {
+      const data = await getPurchaseIn(id)
+      if (!data) {
+        message.warning('记录不存在或已删除')
+        dialogVisible.value = false
+        return
+      }
+      formData.value = data
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+
+/** 打开可入库的订单列表 */
+function openPurchaseOrderInEnableList() {
+  purchaseOrderInEnableListRef.value?.open()
+}
+
+/** 选择采购订单后回填入库单 */
+function handlePurchaseOrderChange(order: ErpPurchaseOrderRespVO) {
+  // 将订单设置到入库单
+  formData.value.orderId = order.id
+  formData.value.orderNo = order.no
+  formData.value.supplierId = order.supplierId
+  formData.value.accountId = order.accountId ?? formData.value.accountId
+  formData.value.discountPercent = order.discountPercent ?? 0
+  formData.value.remark = order.remark
+  formData.value.fileUrl = order.fileUrl ?? ''
+  // 将订单项设置到入库单项
+  const items = order.items as PurchaseOrderItemVO[]
+  items.forEach((item) => {
+    item.totalCount = item.count
+    item.count = item.totalCount - (item.inCount ?? 0)
+    item.orderItemId = item.id
+    item.id = undefined
+  })
+  formData.value.items = items.filter((item) => item.count > 0)
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  if (!(await itemFormRef.value?.validate())) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    const data = formData.value as ErpPurchaseInSaveReqVO
+    if (formType.value === 'create') {
+      await createPurchaseIn(data)
+    } else {
+      await updatePurchaseIn(data)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = {
+    id: undefined as number | undefined,
+    supplierId: undefined as number | undefined,
+    accountId: undefined as number | undefined,
+    orderId: undefined as number | undefined,
+    inTime: undefined,
+    remark: undefined as string | undefined,
+    fileUrl: '',
+    discountPercent: 0,
+    discountPrice: 0,
+    totalPrice: 0,
+    otherPrice: 0,
+    orderNo: undefined,
+    items: [] as PurchaseOrderItemVO[],
+    no: undefined
+  }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog :title="title" v-model="dialogVisible" width="1440">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="100px"
+      v-loading="formLoading"
+      :disabled="disabled"
+    >
+      <ElRow :gutter="20">
+        <ElCol :span="8">
+          <ElFormItem label="入库单号" prop="no">
+            <ElInput disabled v-model="formData.no" placeholder="保存时自动生成" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="入库时间" prop="inTime">
+            <ElDatePicker
+              v-model="formData.inTime"
+              type="date"
+              value-format="x"
+              placeholder="选择入库时间"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="关联订单" prop="orderNo">
+            <ElInput v-model="formData.orderNo" readonly>
+              <template #append>
+                <ElButton @click="openPurchaseOrderInEnableList">
+                  <Icon icon="ep:search" /> 选择
+                </ElButton>
+              </template>
+            </ElInput>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="供应商" prop="supplierId">
+            <ErpSupplierSelect v-model="formData.supplierId" disabled class="!w-1/1" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="16">
+          <ElFormItem label="备注" prop="remark">
+            <ElInput type="textarea" v-model="formData.remark" :rows="1" placeholder="请输入备注" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="附件" prop="fileUrl">
+            <FileUpload :show-description="false" v-model="formData.fileUrl" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <!-- 子表的表单 -->
+      <ContentWrap>
+        <ElTabs v-model="subTabsName" class="-mt-15px -mb-10px">
+          <ElTabPane label="入库产品清单" name="item">
+            <PurchaseInItemForm ref="itemFormRef" :items="formData.items" :disabled="disabled" />
+          </ElTabPane>
+        </ElTabs>
+      </ContentWrap>
+      <ElRow :gutter="20">
+        <ElCol :span="8">
+          <ElFormItem label="优惠率（%）" prop="discountPercent">
+            <ElInputNumber
+              v-model="formData.discountPercent"
+              controls-position="right"
+              :min="0"
+              :precision="2"
+              placeholder="请输入优惠率"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="付款优惠" prop="discountPrice">
+            <ElInput disabled v-model="formData.discountPrice" :formatter="formatYuan" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="优惠后金额">
+            <ElInput
+              disabled
+              :model-value="formData.totalPrice - formData.otherPrice"
+              :formatter="formatYuan"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="其它费用" prop="otherPrice">
+            <ElInputNumber
+              v-model="formData.otherPrice"
+              controls-position="right"
+              :min="0"
+              :precision="2"
+              placeholder="请输入其它费用"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="结算账户" prop="accountId">
+            <ErpAccountSelect
+              v-model="formData.accountId"
+              :auto-select="formType === 'create'"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="应付金额">
+            <ElInput disabled v-model="formData.totalPrice" :formatter="formatYuan" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+    </ElForm>
+    <template #footer>
+      <ElButton @click="submitForm" type="primary" :disabled="formLoading" v-if="!disabled">
+        确 定
+      </ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+
+  <!-- 可入库的订单列表 -->
+  <PurchaseOrderInEnableList
+    ref="purchaseOrderInEnableListRef"
+    @success="handlePurchaseOrderChange"
+  />
+</template>

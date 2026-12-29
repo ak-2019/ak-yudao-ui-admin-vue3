@@ -1,70 +1,39 @@
-<template>
-  <ContentWrap :body-style="{ padding: '0px' }" class="!mb-0">
-    <!-- 表单设计器 -->
-    <div
-      class="h-[calc(100vh-var(--top-tool-height)-var(--tags-view-height)-var(--app-content-padding)-var(--app-content-padding)-2px)]"
-    >
-      <fc-designer class="my-designer" ref="designer" :config="designerConfig">
-        <template #handle>
-          <el-button size="small" type="success" plain @click="handleSave">
-            <Icon class="mr-5px" icon="ep:plus" />
-            保存
-          </el-button>
-        </template>
-      </fc-designer>
-    </div>
-  </ContentWrap>
-
-  <!-- 表单保存的弹窗 -->
-  <Dialog v-model="dialogVisible" title="保存表单" width="600">
-    <el-form ref="formRef" :model="formData" :rules="formRules" label-width="80px">
-      <el-form-item label="表单名" prop="name">
-        <el-input v-model="formData.name" placeholder="请输入表单名" />
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-radio-group v-model="formData.status">
-          <el-radio
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.value"
-            :value="dict.value"
-          >
-            {{ dict.label }}
-          </el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item label="备注" prop="remark">
-        <el-input v-model="formData.remark" placeholder="请输入备注" type="textarea" />
-      </el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
-      <el-button @click="dialogVisible = false">取 消</el-button>
-    </template>
-  </Dialog>
-</template>
+<!-- 流程表单设计页 -->
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { CommonStatusEnum } from '@/utils/constants'
-import * as FormApi from '@/api/bpm/form'
-import FcDesigner from '@form-create/designer'
-import { encodeConf, encodeFields, setConfAndFields } from '@/utils/formCreate'
-import { useTagsViewStore } from '@/store/modules/tagsView'
-import { useFormCreateDesigner } from '@/components/FormCreate'
-import { useFcDesigner } from '@/plugins/formCreate/designer'
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { BpmFormSaveReqVO } from '@/api/bpm/form'
+
 import { useRoute } from 'vue-router'
+
+import FcDesigner from '@form-create/designer'
+
+import { createForm, getForm, updateForm } from '@/api/bpm/form'
+import {
+  useFormCreateDesigner,
+  encodeConf,
+  encodeFields,
+  setConfAndFields
+} from '@/components/form-create'
+import { useFcDesigner } from '@/plugins/form-create/designer'
+import { useTagsViewStore } from '@/store/modules/tagsView'
+import { parseId } from '@/utils'
+import { DICT_TYPE, CommonStatusEnum } from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
 
 defineOptions({ name: 'BpmFormEditor' })
 
 useFcDesigner() // 按需安装表单设计器，需在渲染设计器之前
 
-const { t } = useI18n() // 国际化
-const message = useMessage() // 消息
-const route = useRoute() // 路由
-const { push, currentRoute } = useRouter() // 路由
-const { query } = useRoute() // 路由信息
-const { delView } = useTagsViewStore() // 视图操作
+const message = useMessage()
+const route = useRoute()
+const { push, currentRoute } = useRouter()
+const { query } = useRoute()
+const { delView } = useTagsViewStore()
 
-// 表单设计器配置
+const isCopy = query.type === 'copy' // 是否复制：加载来源表单后按新增保存
+const needId = isCopy || query.type === 'update' || query.id !== undefined
+
 const designerConfig = ref({
   switchType: [], // 是否可以切换组件类型,或者可以相互切换的字段
   autoActive: true, // 是否自动选中拖入的组件
@@ -93,66 +62,77 @@ const designerConfig = ref({
   showDevice: true, // 是否显示多端适配选项
   appendConfigData: [] // 定义渲染规则所需的formData
 })
-const designer = ref() // 表单设计器
+const designer = ref<InstanceType<typeof FcDesigner>>()
 useFormCreateDesigner(designer) // 表单设计器增强
-const dialogVisible = ref(false) // 弹窗是否展示
-const formLoading = ref(false) // 表单的加载中：提交的按钮禁用
-const formData = ref({
+const dialogVisible = ref(false)
+const formLoading = ref(false)
+const formData = ref<Partial<BpmFormSaveReqVO>>({
   name: '',
   status: CommonStatusEnum.ENABLE,
   remark: ''
 })
-const formRules = reactive({
+const formRules = reactive<FormRules<BpmFormSaveReqVO>>({
   name: [{ required: true, message: '表单名不能为空', trigger: 'blur' }],
   status: [{ required: true, message: '开启状态不能为空', trigger: 'blur' }]
 })
-const formRef = ref() // 表单 Ref
+const formRef = ref<FormInstance>()
 
-/** 处理保存按钮 */
-const handleSave = () => {
+/** 打开保存弹窗 */
+function handleSave() {
+  const valid = isCopy ? !!parseId(query.id) : !needId || !!formData.value.id
+  if (!valid) {
+    message.warning('参数错误，表单不能为空！')
+    return
+  }
   dialogVisible.value = true
 }
 
 /** 提交表单 */
-const submitForm = async () => {
+async function submitForm() {
   // 校验表单
-  if (!formRef) return
-  const valid = await formRef.value.validate()
-  if (!valid) return
-  // 提交请求
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
   formLoading.value = true
   try {
-    const data = formData.value as FormApi.FormVO
+    // 提交请求
+    const data = formData.value as BpmFormSaveReqVO
     data.conf = encodeConf(designer) // 表单配置
     data.fields = encodeFields(designer) // 表单字段
     if (!data.id) {
-      await FormApi.createForm(data)
-      message.success(t('common.createSuccess'))
+      await createForm(data)
     } else {
-      await FormApi.updateForm(data)
-      message.success(t('common.updateSuccess'))
+      await updateForm(data)
     }
+    message.success('操作成功')
     dialogVisible.value = false
     close()
   } finally {
     formLoading.value = false
   }
 }
-/** 关闭按钮 */
-const close = () => {
+
+/** 关闭当前页并返回流程表单列表 */
+function close() {
   delView(unref(currentRoute))
   push('/bpm/manager/form')
 }
 
-/** 初始化 **/
+/** 初始化 */
 onMounted(async () => {
   // 场景一：新增表单
-  const id = query.id as unknown as number
-  if (!id) {
+  if (!needId) {
     return
   }
   // 场景二：修改表单
-  const data = await FormApi.getForm(id)
+  const id = parseId(query.id)
+  if (!id) {
+    message.warning('参数错误，表单不能为空！')
+    close()
+    return
+  }
+  const data = await getForm(id)
   formData.value = data
   setConfAndFields(designer, data.conf, data.fields)
 
@@ -165,6 +145,51 @@ onMounted(async () => {
   formData.value.name += '_copy'
 })
 </script>
+
+<template>
+  <ContentWrap :body-style="{ padding: '0px' }" class="!mb-0">
+    <!-- 表单设计器 -->
+    <div
+      class="h-[calc(100vh-var(--top-tool-height)-var(--tags-view-height)-var(--app-content-padding)-var(--app-content-padding)-2px)]"
+    >
+      <fc-designer class="my-designer" ref="designer" :config="designerConfig">
+        <template #handle>
+          <ElButton size="small" type="success" plain @click="handleSave">
+            <Icon class="mr-5px" icon="ep:plus" />
+            保存
+          </ElButton>
+        </template>
+      </fc-designer>
+    </div>
+  </ContentWrap>
+
+  <!-- 表单保存的弹窗 -->
+  <Dialog v-model="dialogVisible" title="保存表单" width="600">
+    <ElForm ref="formRef" :model="formData" :rules="formRules" label-width="80px">
+      <ElFormItem label="表单名" prop="name">
+        <ElInput v-model="formData.name" placeholder="请输入表单名" />
+      </ElFormItem>
+      <ElFormItem label="状态" prop="status">
+        <ElRadioGroup v-model="formData.status">
+          <ElRadio
+            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
+            :key="dict.value"
+            :value="dict.value"
+          >
+            {{ dict.label }}
+          </ElRadio>
+        </ElRadioGroup>
+      </ElFormItem>
+      <ElFormItem label="备注" prop="remark">
+        <ElInput v-model="formData.remark" placeholder="请输入备注" type="textarea" />
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>
 
 <style>
 .my-designer {

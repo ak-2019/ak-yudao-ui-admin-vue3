@@ -1,0 +1,121 @@
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+import type { HrmSalaryChangeTemplateSaveReqVO } from '@/api/hrm/salary/config/change-template'
+import {
+  createSalaryChangeTemplate,
+  getSalaryChangeTemplate,
+  updateSalaryChangeTemplate
+} from '@/api/hrm/salary/config/change-template'
+
+import { SalaryChangeOptionSelect } from '../../option/components'
+
+defineOptions({ name: 'HrmSalaryChangeTemplateForm' })
+
+const emit = defineEmits<{
+  success: []
+}>()
+
+const message = useMessage()
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}调薪模板`)
+const formLoading = ref(false)
+const formData = ref<HrmSalaryChangeTemplateSaveReqVO>(createDefaultFormData())
+const formRules = reactive<FormRules>({
+  name: [{ required: true, message: '模板名称不能为空', trigger: 'blur' }],
+  options: [{ required: true, message: '调薪项配置不能为空', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>()
+const optionSelectRef = ref<InstanceType<typeof SalaryChangeOptionSelect>>()
+
+/** 打开弹窗 */
+async function open(id?: number) {
+  dialogVisible.value = true
+  resetForm()
+  // 修改时，设置数据
+  if (id) {
+    formData.value.id = id
+    formLoading.value = true
+    try {
+      formData.value = await getSalaryChangeTemplate(id)
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  }
+  // 初始化调薪项选择器
+  await nextTick()
+  await optionSelectRef.value?.init(!id)
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  // 提交请求
+  formLoading.value = true
+  try {
+    if (!formData.value.id) {
+      await createSalaryChangeTemplate(formData.value)
+    } else {
+      await updateSalaryChangeTemplate(formData.value)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 创建表单默认值 */
+function createDefaultFormData(): HrmSalaryChangeTemplateSaveReqVO {
+  return {
+    name: '',
+    defaultStatus: false,
+    options: []
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = createDefaultFormData()
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :title="title" width="720px">
+    <ElForm
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="96px"
+    >
+      <!-- 基本信息 -->
+      <ElFormItem label="模板名称" prop="name">
+        <ElInput v-model="formData.name" maxlength="64" placeholder="请输入模板名称" />
+      </ElFormItem>
+      <ElFormItem label="默认模板" prop="defaultStatus">
+        <ElSwitch v-model="formData.defaultStatus" />
+      </ElFormItem>
+      <ElFormItem label="调薪项" prop="options">
+        <SalaryChangeOptionSelect ref="optionSelectRef" v-model="formData.options" />
+      </ElFormItem>
+    </ElForm>
+    <!-- 表单按钮 -->
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

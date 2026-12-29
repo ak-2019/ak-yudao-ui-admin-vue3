@@ -1,26 +1,134 @@
-<template>
-  <doc-alert title="代码生成（树表）" url="https://doc.iocoder.cn/new-feature/tree/" />
+<!-- 示例分类树表页 -->
+<script setup lang="ts">
+import type { FormInstance, TableInstance } from 'element-plus'
 
+import type { Demo02CategoryListReqVO, Demo02CategoryRespVO } from '@/api/infra/demo/demo02'
+
+import {
+  deleteDemo02Category,
+  exportDemo02Category,
+  getDemo02CategoryList
+} from '@/api/infra/demo/demo02'
+import download from '@/utils/download'
+import { dateTimeColumnFormatter } from '@/utils/date'
+import { eachTree, handleTree } from '@/utils/tree'
+
+import Demo02CategoryForm from './modules/form.vue'
+
+defineOptions({ name: 'Demo02Category' })
+
+const message = useMessage()
+
+const loading = ref(true)
+const list = ref<Demo02CategoryRespVO[]>([])
+const queryParams = reactive<Demo02CategoryListReqVO>({
+  name: undefined,
+  parentId: undefined,
+  createTime: []
+})
+const queryFormRef = ref<FormInstance>()
+const exportLoading = ref(false)
+const tableRef = ref<TableInstance>()
+const isExpandAll = ref(true) // 是否展开，默认全部展开
+const formRef = ref<InstanceType<typeof Demo02CategoryForm>>()
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    const data = await getDemo02CategoryList(queryParams)
+    list.value = handleTree(data, 'id', 'parentId')
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 搜索列表 */
+async function handleQuery() {
+  await handleRefresh()
+}
+
+/** 重置搜索条件 */
+async function handleReset() {
+  queryFormRef.value?.resetFields()
+  await handleQuery()
+}
+
+/** 新增或编辑示例分类 */
+function handleForm(id?: number, parentId?: number) {
+  return formRef.value?.open(id, parentId)
+}
+
+/** 删除示例分类 */
+async function handleDelete(id: number) {
+  try {
+    await message.delConfirm()
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteDemo02Category(id)
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
+}
+
+/** 导出示例分类 */
+async function handleExport() {
+  try {
+    await message.exportConfirm()
+  } catch {
+    return
+  }
+  exportLoading.value = true
+  try {
+    // 发起导出
+    const data = await exportDemo02Category(queryParams)
+    download.excel(data, '示例分类.xls')
+  } finally {
+    exportLoading.value = false
+  }
+}
+
+/** 展开或折叠全部示例分类 */
+function handleToggleExpandAll() {
+  isExpandAll.value = !isExpandAll.value
+  // 逐个切换父节点，不重建表格
+  eachTree(list.value, (row: Demo02CategoryRespVO) => {
+    if (!row.children?.length) {
+      return
+    }
+    tableRef.value?.toggleRowExpansion(row, isExpandAll.value)
+  })
+}
+
+/** 初始化 */
+onMounted(handleQuery)
+</script>
+
+<template>
+  <DocAlert title="代码生成（树表）" url="https://doc.iocoder.cn/new-feature/tree/" />
+
+  <!-- 搜索 -->
   <ContentWrap>
-    <!-- 搜索工作栏 -->
-    <el-form
+    <ElForm
       class="-mb-15px"
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
       label-width="68px"
     >
-      <el-form-item label="名字" prop="name">
-        <el-input
+      <ElFormItem label="名字" prop="name">
+        <ElInput
           v-model="queryParams.name"
           placeholder="请输入名字"
           clearable
           @keyup.enter="handleQuery"
           class="!w-240px"
         />
-      </el-form-item>
-      <el-form-item label="创建时间" prop="createTime">
-        <el-date-picker
+      </ElFormItem>
+      <ElFormItem label="创建时间" prop="createTime">
+        <ElDatePicker
           v-model="queryParams.createTime"
           value-format="YYYY-MM-DD HH:mm:ss"
           type="daterange"
@@ -29,19 +137,19 @@
           :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
           class="!w-240px"
         />
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-        <el-button
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</ElButton>
+        <ElButton @click="handleReset"><Icon icon="ep:refresh" class="mr-5px" /> 重置</ElButton>
+        <ElButton
           type="primary"
           plain
-          @click="openForm('create')"
+          @click="handleForm()"
           v-hasPermi="['infra:demo02-category:create']"
         >
           <Icon icon="ep:plus" class="mr-5px" /> 新增
-        </el-button>
-        <el-button
+        </ElButton>
+        <ElButton
           type="success"
           plain
           @click="handleExport"
@@ -49,151 +157,65 @@
           v-hasPermi="['infra:demo02-category:export']"
         >
           <Icon icon="ep:download" class="mr-5px" /> 导出
-        </el-button>
-        <el-button type="danger" plain @click="toggleExpandAll">
+        </ElButton>
+        <ElButton type="danger" plain @click="handleToggleExpandAll">
           <Icon icon="ep:sort" class="mr-5px" /> 展开/折叠
-        </el-button>
-      </el-form-item>
-    </el-form>
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
   </ContentWrap>
 
   <!-- 列表 -->
   <ContentWrap>
-    <el-table
+    <ElTable
+      ref="tableRef"
       v-loading="loading"
       :data="list"
       :stripe="true"
       :show-overflow-tooltip="true"
       row-key="id"
       :default-expand-all="isExpandAll"
-      v-if="refreshTable"
     >
-      <el-table-column label="编号" align="center" prop="id" />
-      <el-table-column label="名字" align="center" prop="name" />
-      <el-table-column
+      <ElTableColumn label="编号" align="center" prop="id" />
+      <ElTableColumn label="名字" align="center" prop="name" />
+      <ElTableColumn
         label="创建时间"
         align="center"
         prop="createTime"
-        :formatter="dateFormatter"
+        :formatter="dateTimeColumnFormatter"
         width="180px"
       />
-      <el-table-column label="操作" align="center">
+      <ElTableColumn label="操作" align="center">
         <template #default="scope">
-          <el-button
+          <ElButton
             link
             type="primary"
-            @click="openForm('update', scope.row.id)"
+            @click="handleForm(undefined, scope.row.id)"
+            v-hasPermi="['infra:demo02-category:create']"
+          >
+            新增下级
+          </ElButton>
+          <ElButton
+            link
+            type="primary"
+            @click="handleForm(scope.row.id)"
             v-hasPermi="['infra:demo02-category:update']"
           >
             编辑
-          </el-button>
-          <el-button
+          </ElButton>
+          <ElButton
             link
             type="danger"
             @click="handleDelete(scope.row.id)"
             v-hasPermi="['infra:demo02-category:delete']"
           >
             删除
-          </el-button>
+          </ElButton>
         </template>
-      </el-table-column>
-    </el-table>
+      </ElTableColumn>
+    </ElTable>
   </ContentWrap>
 
-  <!-- 表单弹窗：添加/修改 -->
-  <Demo02CategoryForm ref="formRef" @success="getList" />
+  <!-- 表单弹窗：新增/修改 -->
+  <Demo02CategoryForm ref="formRef" @success="handleRefresh" />
 </template>
-
-<script setup lang="ts">
-import { dateFormatter } from '@/utils/formatTime'
-import { handleTree } from '@/utils/tree'
-import download from '@/utils/download'
-import * as Demo02CategoryApi from '@/api/infra/demo/demo02'
-import Demo02CategoryForm from './Demo02CategoryForm.vue'
-
-defineOptions({ name: 'Demo02Category' })
-
-const message = useMessage() // 消息弹窗
-const { t } = useI18n() // 国际化
-
-const loading = ref(true) // 列表的加载中
-const list = ref<Demo02CategoryApi.Demo02CategoryVO[]>([]) // 列表的数据
-const queryParams = reactive({
-  name: null,
-  parentId: null,
-  createTime: []
-})
-const queryFormRef = ref() // 搜索的表单
-const exportLoading = ref(false) // 导出的加载中
-
-/** 查询列表 */
-const getList = async () => {
-  loading.value = true
-  try {
-    const data = await Demo02CategoryApi.getDemo02CategoryList(queryParams)
-    list.value = handleTree(data, 'id', 'parentId')
-  } finally {
-    loading.value = false
-  }
-}
-
-/** 搜索按钮操作 */
-const handleQuery = () => {
-  getList()
-}
-
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value.resetFields()
-  handleQuery()
-}
-
-/** 添加/修改操作 */
-const formRef = ref()
-const openForm = (type: string, id?: number) => {
-  formRef.value.open(type, id)
-}
-
-/** 删除按钮操作 */
-const handleDelete = async (id: number) => {
-  try {
-    // 删除的二次确认
-    await message.delConfirm()
-    // 发起删除
-    await Demo02CategoryApi.deleteDemo02Category(id)
-    message.success(t('common.delSuccess'))
-    // 刷新列表
-    await getList()
-  } catch {}
-}
-
-/** 导出按钮操作 */
-const handleExport = async () => {
-  try {
-    // 导出的二次确认
-    await message.exportConfirm()
-    // 发起导出
-    exportLoading.value = true
-    const data = await Demo02CategoryApi.exportDemo02Category(queryParams)
-    download.excel(data, '示例分类.xls')
-  } catch {
-  } finally {
-    exportLoading.value = false
-  }
-}
-
-/** 展开/折叠操作 */
-const isExpandAll = ref(true) // 是否展开，默认全部展开
-const refreshTable = ref(true) // 重新渲染表格状态
-const toggleExpandAll = async () => {
-  refreshTable.value = false
-  isExpandAll.value = !isExpandAll.value
-  await nextTick()
-  refreshTable.value = true
-}
-
-/** 初始化 **/
-onMounted(() => {
-  getList()
-})
-</script>

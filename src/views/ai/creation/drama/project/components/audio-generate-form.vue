@@ -1,0 +1,92 @@
+<!-- AI 短剧：使用语音模型生成音频；有角色时为样音，否则为旁白 -->
+<script setup lang="ts">
+import type { AiModelRespVO } from '@/api/ai/model'
+
+import { generateDramaAudio } from '@/api/ai/creation/drama/asset'
+import { AiModelTypeEnum } from '@/utils/constants'
+import { ModelSelect } from '@/views/ai/model/components'
+
+defineOptions({ name: 'AiDramaAudioGenerateForm' })
+
+const props = defineProps<{ projectId: number; characterId?: number; defaultText?: string }>()
+const emit = defineEmits<{ success: [] }>()
+const message = useMessage()
+
+const generating = ref(false)
+const formData = ref({
+  modelId: undefined as number | undefined,
+  voice: '',
+  speed: 1,
+  text: props.defaultText || ''
+})
+
+/** 同步合成，可能需要十几秒 */
+async function handleGenerate() {
+  generating.value = true
+  try {
+    // DONE @AI：可以直接 formData 提交么？可以额外补充下 props ；但是风格一致！（直接提交 formData，补充项目、角色；音色、文本去掉首尾空白）
+    await generateDramaAudio({
+      ...formData.value,
+      projectId: props.projectId,
+      characterId: props.characterId,
+      modelId: formData.value.modelId!, // 未选模型时生成按钮禁用
+      voice: formData.value.voice.trim(),
+      text: formData.value.text.trim()
+    })
+    message.success('生成成功')
+    emit('success')
+  } finally {
+    generating.value = false
+  }
+}
+
+/** 模型加载完成：默认选中第一个 */
+function handleModelsLoaded(list: AiModelRespVO[]) {
+  formData.value.modelId = list[0]?.id
+}
+</script>
+
+<template>
+  <ElForm :model="formData" label-width="70px" size="small">
+    <ElFormItem label="语音模型">
+      <ModelSelect
+        v-model="formData.modelId"
+        :type="AiModelTypeEnum.VOICE"
+        placeholder="请选择语音模型"
+        class="!w-full"
+        @loaded="handleModelsLoaded"
+      />
+    </ElFormItem>
+    <ElFormItem label="音色">
+      <template #label>
+        <Tooltip message="服务商的音色标识，例如 longxiaochun" title="音色" />
+      </template>
+      <ElInput v-model="formData.voice" placeholder="请输入音色" maxlength="128" />
+    </ElFormItem>
+    <ElFormItem label="语速">
+      <ElInputNumber
+        v-model="formData.speed"
+        :min="0.5"
+        :max="2"
+        :step="0.1"
+        :precision="1"
+        controls-position="right"
+      />
+    </ElFormItem>
+    <ElFormItem label="文本">
+      <ElInput v-model="formData.text" type="textarea" :rows="3" maxlength="2000" show-word-limit />
+    </ElFormItem>
+    <ElFormItem>
+      <div class="w-full flex justify-end">
+        <ElButton
+          type="primary"
+          :loading="generating"
+          :disabled="!formData.modelId || !formData.voice.trim() || !formData.text.trim()"
+          @click="handleGenerate"
+        >
+          生成{{ characterId ? '样音' : '旁白' }}
+        </ElButton>
+      </div>
+    </ElFormItem>
+  </ElForm>
+</template>

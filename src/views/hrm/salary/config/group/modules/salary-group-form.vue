@@ -1,0 +1,170 @@
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+import type { HrmSalaryGroupSaveReqVO } from '@/api/hrm/salary/config/group'
+import { createSalaryGroup, getSalaryGroup, updateSalaryGroup } from '@/api/hrm/salary/config/group'
+import { HrmEmployeeSelect } from '@/views/hrm/employee/components'
+import { DeptSelect } from '@/views/system/dept/components'
+
+import { SalaryTaxRuleSelect } from '../../tax-rule/components'
+
+defineOptions({ name: 'HrmSalaryGroupForm' })
+
+const emit = defineEmits<{
+  success: []
+}>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}薪资组`)
+const formLoading = ref(false)
+const formData = ref<HrmSalaryGroupSaveReqVO>({
+  id: undefined,
+  name: '',
+  taxRuleId: undefined,
+  deptIds: [],
+  employeeIds: []
+})
+const formRules = reactive<FormRules>({
+  name: [{ required: true, message: '薪资组名称不能为空', trigger: 'blur' }],
+  taxRuleId: [{ required: true, message: '计税规则不能为空', trigger: 'change' }],
+  employeeIds: [
+    {
+      validator: (_rule, _value, callback) => {
+        if (formData.value.deptIds?.length || formData.value.employeeIds?.length) {
+          callback()
+          return
+        }
+        callback(new Error('适用部门和适用员工不能同时为空'))
+      },
+      trigger: 'change'
+    }
+  ]
+})
+const formRef = ref<FormInstance>()
+
+/** 打开表单 */
+async function open(id?: number) {
+  dialogVisible.value = true
+  resetForm()
+  if (id) {
+    formData.value.id = id
+    formLoading.value = true
+    try {
+      // 获取表单数据
+      formData.value = await getSalaryGroup(id)
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  // 提交请求
+  formLoading.value = true
+  try {
+    if (!formData.value.id) {
+      await createSalaryGroup(formData.value)
+    } else {
+      await updateSalaryGroup(formData.value)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = {
+    id: undefined,
+    name: '',
+    taxRuleId: undefined,
+    deptIds: [],
+    employeeIds: []
+  }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :title="title" width="860">
+    <ElForm
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="104px"
+    >
+      <!-- 基本信息 -->
+      <ElRow :gutter="20">
+        <ElCol :span="12">
+          <ElFormItem label="薪资组" prop="name">
+            <ElInput v-model="formData.name" maxlength="64" placeholder="请输入薪资组名称" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="计税规则" prop="taxRuleId">
+            <SalaryTaxRuleSelect v-model="formData.taxRuleId" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <!-- 适用范围 -->
+      <ElRow :gutter="20">
+        <ElCol :span="12">
+          <ElFormItem label="计薪标准">
+            <span>21.75 天 / 月</span>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="调薪规则">
+            <span>按转正、调薪生效日前后的工资混合计算</span>
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow :gutter="20">
+        <ElCol :span="12">
+          <ElFormItem label="部门范围" prop="deptIds">
+            <DeptSelect
+              v-model="formData.deptIds"
+              multiple
+              placeholder="请选择部门"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="员工范围" prop="employeeIds">
+            <HrmEmployeeSelect
+              v-model="formData.employeeIds"
+              class="!w-1/1"
+              multiple
+              placeholder="请选择员工"
+              title="选择薪资组员工"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+    </ElForm>
+    <!-- 表单按钮 -->
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

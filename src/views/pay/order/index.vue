@@ -1,85 +1,172 @@
-<template>
-  <doc-alert title="支付宝支付接入" url="https://doc.iocoder.cn/pay/alipay-pay-demo/" />
-  <doc-alert title="微信公众号支付接入" url="https://doc.iocoder.cn/pay/wx-pub-pay-demo/" />
-  <doc-alert title="微信小程序支付接入" url="https://doc.iocoder.cn/pay/wx-lite-pay-demo/" />
+<!-- 支付订单列表页 -->
+<script lang="ts" setup>
+import type { FormInstance } from 'element-plus'
 
+import type { PayOrderPageItemRespVO, PayOrderPageReqVO } from '@/api/pay/order'
+
+import { exportOrder, getOrderPage } from '@/api/pay/order'
+import { fenToYuanFormatter } from '@/utils'
+import { DICT_TYPE } from '@/utils/constants'
+import { getIntDictOptions, getStringDictOptions } from '@/utils/dict'
+import download from '@/utils/download'
+import { dateTimeColumnFormatter } from '@/utils/date'
+import { PayAppSelect } from '@/views/pay/app/components'
+
+import OrderDetail from './modules/detail.vue'
+
+defineOptions({ name: 'PayOrder' })
+
+const message = useMessage()
+
+const loading = ref(false)
+const total = ref(0)
+const list = ref<PayOrderPageItemRespVO[]>([])
+const queryParams = reactive<PayOrderPageReqVO>({
+  pageNo: 1,
+  pageSize: 10,
+  appId: undefined,
+  channelCode: undefined,
+  merchantOrderId: undefined,
+  channelOrderNo: undefined,
+  no: undefined,
+  status: undefined,
+  createTime: [] as string[]
+})
+const queryFormRef = ref<FormInstance>()
+const appSelectRef = ref<InstanceType<typeof PayAppSelect>>()
+const exportLoading = ref(false)
+const detailRef = ref<InstanceType<typeof OrderDetail>>()
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    const data = await getOrderPage(queryParams)
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 搜索列表 */
+async function handleQuery() {
+  queryParams.pageNo = 1
+  await handleRefresh()
+}
+
+/** 重置搜索条件 */
+async function handleReset() {
+  queryFormRef.value?.resetFields()
+  await handleQuery()
+}
+
+/** 查看支付订单详情 */
+function handleDetail(id: number) {
+  detailRef.value?.open(id)
+}
+
+/** 导出支付订单 */
+async function handleExport() {
+  try {
+    await message.exportConfirm()
+  } catch {
+    return
+  }
+  exportLoading.value = true
+  try {
+    // 发起导出
+    const data = await exportOrder(queryParams)
+    download.excel(data, '支付订单.xls')
+  } finally {
+    exportLoading.value = false
+  }
+}
+
+/** 初始化 */
+onMounted(async () => {
+  await handleRefresh()
+  // 加载支付应用选项
+  await appSelectRef.value?.loadAppList()
+})
+</script>
+
+<template>
+  <DocAlert title="支付宝支付接入" url="https://doc.iocoder.cn/pay/alipay-pay-demo/" />
+  <DocAlert title="微信公众号支付接入" url="https://doc.iocoder.cn/pay/wx-pub-pay-demo/" />
+  <DocAlert title="微信小程序支付接入" url="https://doc.iocoder.cn/pay/wx-lite-pay-demo/" />
+
+  <!-- 搜索 -->
   <ContentWrap>
-    <el-form
+    <ElForm
       class="-mb-15px"
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
       label-width="100px"
     >
-      <el-form-item label="应用编号" prop="appId">
-        <el-select
-          clearable
-          v-model="queryParams.appId"
-          placeholder="请选择应用信息"
-          class="!w-240px"
-        >
-          <el-option v-for="item in appList" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="支付渠道" prop="channelCode">
-        <el-select
+      <ElFormItem label="应用编号" prop="appId">
+        <PayAppSelect ref="appSelectRef" v-model="queryParams.appId" />
+      </ElFormItem>
+      <ElFormItem label="支付渠道" prop="channelCode">
+        <ElSelect
           v-model="queryParams.channelCode"
           placeholder="请选择支付渠道"
           clearable
           class="!w-240px"
         >
-          <el-option
-            v-for="dict in getStrDictOptions(DICT_TYPE.PAY_CHANNEL_CODE)"
+          <ElOption
+            v-for="dict in getStringDictOptions(DICT_TYPE.PAY_CHANNEL_CODE)"
             :key="dict.value"
             :label="dict.label"
             :value="dict.value"
           />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="商户单号" prop="merchantOrderId">
-        <el-input
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="商户单号" prop="merchantOrderId">
+        <ElInput
           v-model="queryParams.merchantOrderId"
           placeholder="请输入商户单号"
           clearable
           @keyup.enter="handleQuery"
           class="!w-240px"
         />
-      </el-form-item>
-      <el-form-item label="支付单号" prop="no">
-        <el-input
+      </ElFormItem>
+      <ElFormItem label="支付单号" prop="no">
+        <ElInput
           v-model="queryParams.no"
           placeholder="请输入支付单号"
           clearable
           @keyup.enter="handleQuery"
           class="!w-240px"
         />
-      </el-form-item>
-      <el-form-item label="渠道单号" prop="channelOrderNo">
-        <el-input
+      </ElFormItem>
+      <ElFormItem label="渠道单号" prop="channelOrderNo">
+        <ElInput
           v-model="queryParams.channelOrderNo"
           placeholder="请输入渠道单号"
           clearable
           @keyup.enter="handleQuery"
           class="!w-240px"
         />
-      </el-form-item>
-      <el-form-item label="支付状态" prop="status">
-        <el-select
+      </ElFormItem>
+      <ElFormItem label="支付状态" prop="status">
+        <ElSelect
           v-model="queryParams.status"
           placeholder="请选择支付状态"
           clearable
           class="!w-240px"
         >
-          <el-option
+          <ElOption
             v-for="dict in getIntDictOptions(DICT_TYPE.PAY_ORDER_STATUS)"
             :key="dict.value"
             :label="dict.label"
             :value="dict.value"
           />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="创建时间" prop="createTime">
-        <el-date-picker
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="创建时间" prop="createTime">
+        <ElDatePicker
           v-model="queryParams.createTime"
           value-format="YYYY-MM-DD HH:mm:ss"
           type="daterange"
@@ -88,11 +175,11 @@
           :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
           class="!w-240px"
         />
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-        <el-button
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</ElButton>
+        <ElButton @click="handleReset"><Icon icon="ep:refresh" class="mr-5px" /> 重置</ElButton>
+        <ElButton
           type="success"
           plain
           @click="handleExport"
@@ -100,175 +187,105 @@
           v-hasPermi="['pay:order:export']"
         >
           <Icon icon="ep:download" class="mr-5px" /> 导出
-        </el-button>
-      </el-form-item>
-    </el-form>
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
   </ContentWrap>
 
   <!-- 列表 -->
   <ContentWrap>
-    <el-table v-loading="loading" :data="list">
-      <el-table-column label="编号" align="center" prop="id" width="80" />
-      <el-table-column
+    <ElTable v-loading="loading" :data="list">
+      <ElTableColumn label="编号" align="center" prop="id" width="80" />
+      <ElTableColumn
         label="创建时间"
         align="center"
         prop="createTime"
         width="180"
-        :formatter="dateFormatter"
+        :formatter="dateTimeColumnFormatter"
       />
-      <el-table-column label="支付金额" align="center" prop="price" width="100">
-        <template #default="scope"> ￥{{ (scope.row.price! / 100).toFixed(2) }} </template>
-      </el-table-column>
-      <el-table-column label="退款金额" align="center" prop="refundPrice" width="100">
-        <template #default="scope"> ￥{{ (scope.row.refundPrice! / 100).toFixed(2) }} </template>
-      </el-table-column>
-      <el-table-column label="手续金额" align="center" prop="channelFeePrice" width="100">
-        <template #default="scope">
-          ￥{{ (scope.row.channelFeePrice! / 100).toFixed(2) }}
-        </template>
-      </el-table-column>
-      <el-table-column label="订单号" align="left" width="300">
+      <ElTableColumn
+        label="支付金额"
+        align="center"
+        prop="price"
+        width="100"
+        :formatter="fenToYuanFormatter"
+      />
+      <ElTableColumn
+        label="退款金额"
+        align="center"
+        prop="refundPrice"
+        width="100"
+        :formatter="fenToYuanFormatter"
+      />
+      <ElTableColumn
+        label="手续金额"
+        align="center"
+        prop="channelFeePrice"
+        width="100"
+        :formatter="fenToYuanFormatter"
+      />
+      <ElTableColumn label="订单号" align="left" width="300">
         <template #default="scope">
           <p class="order-font">
-            <el-tag size="small"> 商户</el-tag> {{ scope.row.merchantOrderId }}
+            <ElTag size="small"> 商户</ElTag> {{ scope.row.merchantOrderId }}
           </p>
           <p class="order-font" v-if="scope.row.no">
-            <el-tag size="small" type="warning">支付</el-tag> {{ scope.row.no }}
+            <ElTag size="small" type="warning">支付</ElTag> {{ scope.row.no }}
           </p>
           <p class="order-font" v-if="scope.row.channelOrderNo">
-            <el-tag size="small" type="success">渠道</el-tag> {{ scope.row.channelOrderNo }}
+            <ElTag size="small" type="success">渠道</ElTag> {{ scope.row.channelOrderNo }}
           </p>
         </template>
-      </el-table-column>
-      <el-table-column label="支付状态" align="center" prop="status">
+      </ElTableColumn>
+      <ElTableColumn label="支付状态" align="center" prop="status">
         <template #default="scope">
-          <dict-tag :type="DICT_TYPE.PAY_ORDER_STATUS" :value="scope.row.status" />
+          <DictTag :type="DICT_TYPE.PAY_ORDER_STATUS" :value="scope.row.status" />
         </template>
-      </el-table-column>
-      <el-table-column label="支付渠道" align="center" prop="channelCode" width="140">
+      </ElTableColumn>
+      <ElTableColumn label="支付渠道" align="center" prop="channelCode" width="140">
         <template #default="scope">
-          <dict-tag
+          <DictTag
             v-if="scope.row.channelCode"
             :type="DICT_TYPE.PAY_CHANNEL_CODE"
             :value="scope.row.channelCode"
           />
         </template>
-      </el-table-column>
-      <el-table-column
+      </ElTableColumn>
+      <ElTableColumn
         label="支付时间"
         align="center"
         prop="successTime"
         width="180"
-        :formatter="dateFormatter"
+        :formatter="dateTimeColumnFormatter"
       />
-      <el-table-column label="支付应用" align="center" prop="appName" width="100" />
-      <el-table-column label="商品标题" align="center" prop="subject" width="180" />
-      <el-table-column label="操作" align="center" fixed="right">
+      <ElTableColumn label="支付应用" align="center" prop="appName" width="100" />
+      <ElTableColumn label="商品标题" align="center" prop="subject" width="180" />
+      <ElTableColumn label="操作" align="center" fixed="right">
         <template #default="scope">
-          <el-button
+          <ElButton
             type="primary"
             link
-            @click="openDetail(scope.row.id)"
+            @click="handleDetail(scope.row.id)"
             v-hasPermi="['pay:order:query']"
           >
             详情
-          </el-button>
+          </ElButton>
         </template>
-      </el-table-column>
-    </el-table>
+      </ElTableColumn>
+    </ElTable>
     <!-- 分页 -->
     <Pagination
       :total="total"
       v-model:page="queryParams.pageNo"
       v-model:limit="queryParams.pageSize"
-      @pagination="getList"
+      @pagination="handleRefresh"
     />
   </ContentWrap>
 
-  <!-- 表单弹窗：预览 -->
-  <OrderDetail ref="detailRef" @success="getList" />
+  <!-- 详情弹窗 -->
+  <OrderDetail ref="detailRef" @success="handleRefresh" />
 </template>
-<script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
-import * as OrderApi from '@/api/pay/order'
-import OrderDetail from './OrderDetail.vue'
-import download from '@/utils/download'
-import { AppVO, getAppList } from '@/api/pay/app'
 
-defineOptions({ name: 'PayOrder' })
-
-const message = useMessage() // 消息弹窗
-
-const loading = ref(false) // 列表的加载中
-const total = ref(0) // 列表的总页数
-const list = ref<OrderApi.OrderDetailVO[]>([]) // 列表的数据
-const queryParams = reactive({
-  pageNo: 1,
-  pageSize: 10,
-  appId: null as number | null,
-  channelCode: null as string | null,
-  merchantOrderId: null as string | null,
-  channelOrderNo: null as string | null,
-  no: null as string | null,
-  status: null as number | null,
-  createTime: [] as string[]
-})
-const queryFormRef = ref() // 搜索的表单
-const exportLoading = ref(false) // 导出等待
-const appList = ref<AppVO[]>([]) // 支付应用列表集合
-
-/** 搜索按钮操作 */
-const handleQuery = () => {
-  queryParams.pageNo = 1
-  getList()
-}
-
-/** 查询列表 */
-const getList = async () => {
-  loading.value = true
-  try {
-    const data = await OrderApi.getOrderPage(queryParams)
-    list.value = data.list
-    total.value = data.total
-  } finally {
-    loading.value = false
-  }
-}
-
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value.resetFields()
-  handleQuery()
-}
-
-/** 导出按钮操作 */
-const handleExport = async () => {
-  try {
-    // 导出的二次确认
-    await message.exportConfirm()
-    // 发起导出
-    exportLoading.value = true
-    const data = await OrderApi.exportOrder(queryParams)
-    download.excel(data, '支付订单.xls')
-  } catch {
-  } finally {
-    exportLoading.value = false
-  }
-}
-
-/** 预览详情 */
-const detailRef = ref()
-const openDetail = (id: number) => {
-  detailRef.value.open(id)
-}
-
-/** 初始化 **/
-onMounted(async () => {
-  await getList()
-  appList.value = await getAppList()
-})
-</script>
 <style>
 .order-font {
   padding: 2px 0;

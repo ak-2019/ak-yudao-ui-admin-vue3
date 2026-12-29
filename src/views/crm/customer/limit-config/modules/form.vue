@@ -1,0 +1,148 @@
+<!-- 客户限制配置新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { CrmCustomerLimitConfigSaveReqVO } from '@/api/crm/customer/limit-config'
+
+import { LimitConfType } from '@/utils/constants'
+import {
+  createCustomerLimitConfig,
+  getCustomerLimitConfig,
+  updateCustomerLimitConfig
+} from '@/api/crm/customer/limit-config'
+import { DeptSelect } from '@/views/system/dept/components'
+import { UserSelect } from '@/views/system/user/components'
+
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}客户限制配置`)
+const formLoading = ref(false)
+const defaultData: Partial<CrmCustomerLimitConfigSaveReqVO> = {
+  id: undefined,
+  type: LimitConfType.CUSTOMER_LOCK_LIMIT, // 给个默认值，避免 IDE 报错
+  userIds: undefined,
+  deptIds: undefined,
+  maxCount: undefined,
+  dealCountEnabled: false
+}
+const formData = ref<Partial<CrmCustomerLimitConfigSaveReqVO>>({ ...defaultData })
+const formRules = reactive<FormRules>({
+  type: [{ required: true, message: '规则类型不能为空', trigger: 'change' }],
+  maxCount: [{ required: true, message: '数量上限不能为空', trigger: 'blur' }]
+})
+const formRef = ref<FormInstance>()
+
+/** 打开表单 */
+async function open(limitConfType: LimitConfType, id?: number) {
+  dialogVisible.value = true
+  resetForm()
+  // 修改时，设置数据
+  if (id) {
+    formData.value.id = id
+    formLoading.value = true
+    try {
+      const data = await getCustomerLimitConfig(id)
+      if (!data) {
+        message.warning('记录不存在或已删除')
+        dialogVisible.value = false
+        return
+      }
+      formData.value = data
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  } else {
+    formData.value.type = limitConfType
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  // 提交请求
+  formLoading.value = true
+  try {
+    const data = formData.value as CrmCustomerLimitConfigSaveReqVO
+    if (!formData.value.id) {
+      await createCustomerLimitConfig(data)
+    } else {
+      await updateCustomerLimitConfig(data)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = { ...defaultData }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog :title="title" v-model="dialogVisible">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="200px"
+      v-loading="formLoading"
+    >
+      <ElFormItem label="规则适用人群" prop="userIds">
+        <UserSelect
+          v-model="formData.userIds"
+          multiple
+          :clearable="false"
+          placeholder="请选择规则适用人群"
+        />
+      </ElFormItem>
+      <ElFormItem label="规则适用部门" prop="deptIds">
+        <DeptSelect
+          v-model="formData.deptIds"
+          multiple
+          :clearable="false"
+          placeholder="请选择规则适用部门"
+        />
+      </ElFormItem>
+      <ElFormItem
+        :label="
+          formData.type === LimitConfType.CUSTOMER_QUANTITY_LIMIT
+            ? '拥有客户数上限'
+            : '锁定客户数上限'
+        "
+        prop="maxCount"
+      >
+        <ElInputNumber v-model="formData.maxCount" placeholder="请输入数量上限" />
+      </ElFormItem>
+      <ElFormItem
+        label="成交客户是否占用拥有客户数"
+        v-if="formData.type === LimitConfType.CUSTOMER_QUANTITY_LIMIT"
+        prop="dealCountEnabled"
+      >
+        <ElSwitch v-model="formData.dealCountEnabled" />
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton @click="submitForm" type="primary" :disabled="formLoading">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

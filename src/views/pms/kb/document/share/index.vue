@@ -1,6 +1,35 @@
+<!-- 知识库文档分享页 -->
+<script lang="ts" setup>
+import type { PmsKnowledgeDocumentSharePublicRespVO } from '@/api/pms/kb/interaction/share'
+
+import { getPublicKnowledgeDocument } from '@/api/pms/kb/interaction/share'
+import { FilePreview } from '@/components/file-preview'
+import { PmsKnowledgeDocumentType } from '@/utils/constants'
+
+defineOptions({ name: 'PmsKnowledgeDocumentShare' })
+
+const route = useRoute()
+
+const loading = ref(false)
+const document = ref<PmsKnowledgeDocumentSharePublicRespVO>()
+
+/** 加载共享文档 */
+async function getDocument() {
+  loading.value = true
+  try {
+    document.value = await getPublicKnowledgeDocument(String(route.params.token))
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 初始化 */
+onMounted(getDocument)
+</script>
+
 <template>
   <div v-loading="loading" class="min-h-100vh bg-[var(--el-bg-color-page)] px-24px py-24px">
-    <el-card
+    <ElCard
       v-if="document"
       :body-style="{ padding: '40px 48px' }"
       class="mx-auto min-h-[calc(100vh-48px)] max-w-960px"
@@ -21,41 +50,12 @@
             :file-type="document.fileType"
             :url="document.previewUrl"
           />
-          <el-empty v-else description="文件未上传" />
+          <ElEmpty v-else description="文件未上传" />
         </div>
       </div>
-    </el-card>
+    </ElCard>
   </div>
 </template>
-
-<script lang="ts" setup>
-import * as KnowledgeDocumentShareApi from '@/api/pms/kb/interaction/share'
-import { FilePreview } from '@/components/FilePreview'
-import { PmsKnowledgeDocumentType } from '@/views/pms/kb/utils/constants'
-
-defineOptions({ name: 'PmsKnowledgeDocumentShare' })
-
-const route = useRoute() // 当前路由
-const loading = ref(false) // 数据加载中
-const document = ref<KnowledgeDocumentShareApi.PmsKnowledgeDocumentSharePublicVO>() // 共享文档详情
-
-/** 获得共享文档详情 */
-async function getDocument() {
-  loading.value = true
-  try {
-    document.value = await KnowledgeDocumentShareApi.getPublicKnowledgeDocument(
-      String(route.params.token)
-    )
-  } finally {
-    loading.value = false
-  }
-}
-
-/** 初始化 */
-onMounted(() => {
-  getDocument()
-})
-</script>
 
 <style lang="scss" scoped>
 .knowledge-share-content {

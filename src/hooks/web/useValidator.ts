@@ -1,5 +1,7 @@
-import { useI18n } from '@/hooks/web/useI18n'
 import { FormItemRule } from 'element-plus'
+
+import { useI18n } from '@/hooks/web/useI18n'
+import { isEmail, isMobile } from '@/utils'
 
 interface LengthRange {
   min: number
@@ -7,14 +9,16 @@ interface LengthRange {
   message?: string
 }
 
+/** 常用表单校验规则 */
 export const useValidator = () => {
   // 在调用时获取 t：模块顶层获取会早于 setupI18n，导致只能返回原始 key
   const { t } = useI18n()
 
+  // 默认提示在校验时按当前语言取值，不刷新页面切换语言后同样生效
   const required = (message?: string): FormItemRule => {
     return {
       required: true,
-      message: message || t('common.required')
+      message: message || (() => t('common.required'))
     }
   }
 
@@ -53,11 +57,11 @@ export const useValidator = () => {
   // 空值（''、null、undefined）不校验格式，是否必填交给 required
   const isEmptyValue = (val: unknown) => val === '' || val === null || val === undefined
 
-  // 手机号（参考上游 4146716655）：空值通过
+  // 手机号：空值通过
   const phone = (message?: string): FormItemRule => {
     return {
       validator: ((_, val) => {
-        if (!isEmptyValue(val) && !/^1[3456789]\d{9}$/.test(String(val))) {
+        if (!isEmptyValue(val) && !isMobile(String(val))) {
           return Promise.reject(new Error(message || t('common.phone')))
         }
         return Promise.resolve()
@@ -65,11 +69,11 @@ export const useValidator = () => {
     }
   }
 
-  // 邮箱（参考上游 4146716655，沿用上游正则）：空值通过
+  // 邮箱：空值通过
   const email = (message?: string): FormItemRule => {
     return {
       validator: ((_, val) => {
-        if (!isEmptyValue(val) && !/^(\w-*\.*)+@(\w-?)+(\.\w{2,})+$/.test(String(val))) {
+        if (!isEmptyValue(val) && !isEmail(String(val))) {
           return Promise.reject(new Error(message || t('common.email')))
         }
         return Promise.resolve()
@@ -77,7 +81,7 @@ export const useValidator = () => {
     }
   }
 
-  // 最大长度（参考上游 4146716655）
+  // 最大长度
   const maxlength = (max: number, message?: string): FormItemRule => {
     return {
       max,

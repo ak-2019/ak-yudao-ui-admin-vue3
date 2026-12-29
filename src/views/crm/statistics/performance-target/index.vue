@@ -1,0 +1,263 @@
+<!-- 业绩目标完成情况页 -->
+<script lang="ts" setup>
+import type { EChartsOption } from 'echarts'
+import type { FormInstance } from 'element-plus'
+
+import type { CrmStatisticsPerformanceTargetRespVO } from '@/api/crm/statistics/performance-target'
+
+import { BizTypeEnum } from '@/utils/constants'
+import { getPerformanceTargetSummary } from '@/api/crm/statistics/performance-target'
+import { useUserStore } from '@/store/modules/user'
+import { formatYuan, yuanFormatter, formatRatioAsPercent } from '@/utils'
+
+import { DeptUserSelect } from '../components'
+
+defineOptions({ name: 'CrmStatisticsPerformanceTarget' })
+
+const queryParams = reactive({
+  deptId: useUserStore().getUser.deptId,
+  userId: undefined as number | undefined,
+  year: String(new Date().getFullYear()),
+  bizType: BizTypeEnum.CRM_CONTRACT
+})
+
+const bizTypeOptions = [
+  { label: '销售目标', value: BizTypeEnum.CRM_CONTRACT },
+  { label: '回款目标', value: BizTypeEnum.CRM_RECEIVABLE }
+]
+const queryFormRef = ref<FormInstance>()
+const loading = ref(false)
+const list = ref<CrmStatisticsPerformanceTargetRespVO[]>([])
+
+const echartsOption = reactive<EChartsOption>({
+  grid: {
+    left: 20,
+    right: 40,
+    bottom: 72,
+    containLabel: true
+  },
+  legend: {
+    bottom: 8
+  },
+  tooltip: {
+    trigger: 'axis',
+    axisPointer: {
+      type: 'shadow'
+    }
+  },
+  toolbox: {
+    feature: {
+      dataZoom: {
+        xAxisIndex: false
+      },
+      brush: {
+        type: ['lineX', 'clear']
+      },
+      saveAsImage: { show: true, name: '业绩目标完成情况' }
+    }
+  },
+  xAxis: {
+    type: 'category',
+    name: '月份',
+    data: []
+  },
+  yAxis: [
+    {
+      type: 'value',
+      name: '金额（元）'
+    },
+    {
+      type: 'value',
+      name: '完成率',
+      axisLabel: {
+        formatter: '{value}%'
+      }
+    }
+  ],
+  series: [
+    {
+      name: '目标金额（元）',
+      type: 'bar',
+      data: []
+    },
+    {
+      name: '完成金额（元）',
+      type: 'bar',
+      data: []
+    },
+    {
+      name: '完成率（%）',
+      type: 'line',
+      yAxisIndex: 1,
+      data: []
+    }
+  ]
+}) as EChartsOption // 柱状图配置：纵向
+
+/** 构建查询参数：年份转为数字 */
+function getApiParams() {
+  return {
+    ...queryParams,
+    year: Number(queryParams.year)
+  }
+}
+
+/** 格式化月份 */
+function formatMonth(month: number) {
+  return `${queryParams.year}-${String(month).padStart(2, '0')}`
+}
+
+/** 加载业绩目标完成情况 */
+async function loadData() {
+  loading.value = true
+  try {
+    // 1. 加载统计数据
+    const data = await getPerformanceTargetSummary(getApiParams())
+    // 2.1 更新列表数据
+    list.value = data
+    // 2.2 更新 Echarts 数据
+    if (echartsOption.xAxis && echartsOption.xAxis['data']) {
+      echartsOption.xAxis['data'] = data.map((item: CrmStatisticsPerformanceTargetRespVO) =>
+        formatMonth(item.month)
+      )
+    }
+    if (echartsOption.series) {
+      echartsOption.series[0]['data'] = data.map(
+        (item: CrmStatisticsPerformanceTargetRespVO) => item.targetPrice
+      )
+      echartsOption.series[1]['data'] = data.map(
+        (item: CrmStatisticsPerformanceTargetRespVO) => item.currentPrice
+      )
+      echartsOption.series[2]['data'] = data.map(
+        (item: CrmStatisticsPerformanceTargetRespVO) => item.completionRate
+      )
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 搜索业绩目标完成情况 */
+function handleQuery() {
+  loadData()
+}
+
+/** 重置搜索条件 */
+function handleReset() {
+  queryFormRef.value?.resetFields()
+  handleQuery()
+}
+
+/** 统计合计行 */
+function getSummaries({ columns, data }: { columns: any[]; data: any[] }) {
+  const targetTotal = data.reduce((sum, item) => sum + Number(item.targetPrice || 0), 0)
+  const currentTotal = data.reduce((sum, item) => sum + Number(item.currentPrice || 0), 0)
+  const completionRate = targetTotal > 0 ? formatRatioAsPercent(currentTotal, targetTotal) : '0.00'
+  return columns.map((column, index) => {
+    if (index === 0) {
+      return '合计'
+    }
+    if (column.property === 'targetPrice') {
+      return formatYuan(targetTotal)
+    }
+    if (column.property === 'currentPrice') {
+      return formatYuan(currentTotal)
+    }
+    if (column.property === 'completionRate') {
+      return `${completionRate}%`
+    }
+    return ''
+  })
+}
+
+/** 初始化 */
+onMounted(loadData)
+</script>
+
+<template>
+  <ContentWrap>
+    <!-- 搜索工作栏 -->
+    <ElForm
+      ref="queryFormRef"
+      :inline="true"
+      :model="queryParams"
+      class="-mb-15px"
+      label-width="68px"
+    >
+      <ElFormItem label="选择年份" prop="year">
+        <ElDatePicker
+          v-model="queryParams.year"
+          class="!w-240px"
+          type="year"
+          value-format="YYYY"
+          @change="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem label="目标类型" prop="bizType">
+        <ElSelect
+          v-model="queryParams.bizType"
+          class="!w-240px"
+          placeholder="目标类型"
+          @change="handleQuery"
+        >
+          <ElOption
+            v-for="item in bizTypeOptions"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <DeptUserSelect
+        v-model:dept-id="queryParams.deptId"
+        v-model:user-id="queryParams.userId"
+        @change="handleQuery"
+      />
+      <ElFormItem>
+        <ElButton @click="handleQuery">
+          <Icon class="mr-5px" icon="ep:search" />
+          查询
+        </ElButton>
+        <ElButton @click="handleReset">
+          <Icon class="mr-5px" icon="ep:refresh" />
+          重置
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
+  </ContentWrap>
+
+  <!-- Echarts图 -->
+  <ElCard shadow="never">
+    <ElSkeleton :loading="loading" animated>
+      <Echart :height="500" :options="echartsOption" />
+    </ElSkeleton>
+  </ElCard>
+
+  <!-- 统计列表 -->
+  <ElCard shadow="never" class="mt-16px">
+    <ElTable v-loading="loading" :data="list" show-summary :summary-method="getSummaries">
+      <ElTableColumn label="月份" align="center" prop="month" min-width="120">
+        <template #default="{ row }">
+          {{ formatMonth(row.month) }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn
+        label="目标金额（元）"
+        align="right"
+        prop="targetPrice"
+        min-width="160"
+        :formatter="yuanFormatter"
+      />
+      <ElTableColumn
+        label="完成金额（元）"
+        align="right"
+        prop="currentPrice"
+        min-width="160"
+        :formatter="yuanFormatter"
+      />
+      <ElTableColumn label="完成率" align="right" prop="completionRate" min-width="120">
+        <template #default="{ row }"> {{ row.completionRate }}% </template>
+      </ElTableColumn>
+    </ElTable>
+  </ElCard>
+</template>

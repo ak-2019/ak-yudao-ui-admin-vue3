@@ -1,153 +1,45 @@
-<template>
-  <doc-alert title="【凭证】凭证管理" url="https://doc.iocoder.cn/fms/voucher/" />
-  <!-- 搜索 -->
-  <ContentWrap>
-    <el-form
-      ref="queryFormRef"
-      :inline="true"
-      :model="queryParams"
-      class="-mb-15px"
-      label-width="68px"
-    >
-      <el-form-item label="会计期间">
-        <el-date-picker
-          v-model="monthRange"
-          :clearable="false"
-          class="!w-240px"
-          end-placeholder="结束月份"
-          start-placeholder="开始月份"
-          type="monthrange"
-          value-format="YYYY-MM"
-        />
-      </el-form-item>
-      <el-form-item label="凭证字" prop="voucherWordId">
-        <FmsVoucherWordSelect
-          v-model="queryParams.voucherWordId"
-          :options="voucherWords"
-          clearable
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item label="凭证号">
-        <div class="flex !w-240px items-center gap-8px [&_.el-input-number]:!w-105px">
-          <el-input-number
-            v-model="queryParams.minVoucherNumber"
-            :controls="false"
-            :min="1"
-            placeholder="起始号"
-          />
-          <span>至</span>
-          <el-input-number
-            v-model="queryParams.maxVoucherNumber"
-            :controls="false"
-            :min="1"
-            placeholder="结束号"
-          />
-        </div>
-      </el-form-item>
-      <el-form-item label="科目级次">
-        <div class="flex !w-240px items-center gap-8px [&_.el-input-number]:!w-105px">
-          <el-input-number v-model="queryParams.minLevel" :controls="false" :min="1" :max="10" />
-          <span>至</span>
-          <el-input-number v-model="queryParams.maxLevel" :controls="false" :min="1" :max="10" />
-        </div>
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-        <el-button
-          type="primary"
-          plain
-          @click="router.push('/fms/voucher/create')"
-          v-hasPermi="['fms:voucher:create']"
-          v-if="fmsStore.isAccountSetWritable"
-        >
-          <Icon class="mr-5px" icon="ep:plus" /> 新增
-        </el-button>
-        <el-button type="primary" plain @click="handlePrint" v-hasPermi="['fms:voucher:print']">
-          <Icon icon="ep:printer" class="mr-5px" /> 打印
-        </el-button>
-        <el-button
-          type="success"
-          plain
-          :loading="exportLoading"
-          @click="handleExport"
-          v-hasPermi="['fms:voucher:statistics:export']"
-        >
-          <Icon icon="ep:download" class="mr-5px" /> 导出
-        </el-button>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap class="[&_.el-table__footer-wrapper_td]:font-600">
-    <el-table
-      id="voucher-statistics-table"
-      v-loading="loading"
-      :data="list"
-      :summary-method="getSummaries"
-      border
-      show-summary
-      stripe
-    >
-      <el-table-column label="科目编码" min-width="160" prop="subjectCode">
-        <template #default="scope">
-          <el-button
-            v-if="checkPermi(['fms:ledger:detail:query'])"
-            link
-            type="primary"
-            @click="openDetail(scope.row)"
-          >
-            {{ scope.row.subjectCode }}
-          </el-button>
-          <span v-else>{{ scope.row.subjectCode }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="科目名称" min-width="220" prop="subjectName" />
-      <el-table-column align="right" label="借方金额" min-width="180" prop="debitAmount">
-        <template #default="scope">{{ formatMoney(scope.row.debitAmount) }}</template>
-      </el-table-column>
-      <el-table-column align="right" label="贷方金额" min-width="180" prop="creditAmount">
-        <template #default="scope">{{ formatMoney(scope.row.creditAmount) }}</template>
-      </el-table-column>
-    </el-table>
-  </ContentWrap>
-
-  <!-- 打印预览 -->
-  <FmsPrintPreview ref="printPreviewRef" />
-</template>
-
+<!-- 凭证汇总表页 -->
 <script lang="ts" setup>
 import type { FormInstance, TableColumnCtx } from 'element-plus'
-import { FmsVoucherWordApi } from '@/api/fms/config/voucher-word'
-import type { FmsVoucherWordVO } from '@/api/fms/config/voucher-word'
-import { FmsVoucherStatisticsApi } from '@/api/fms/voucher'
-import type { FmsVoucherStatisticsReqVO, FmsVoucherStatisticsVO } from '@/api/fms/voucher'
-import { checkPermi } from '@/utils/permission'
-import { useFmsStore } from '@/views/fms/store/fms'
+
+import type { FmsVoucherWordRespVO } from '@/api/fms/config/voucher-word'
+import type {
+  FmsVoucherStatisticsReqVO,
+  FmsVoucherStatisticsRespVO
+} from '@/api/fms/voucher/statistics'
+
+import { getSimpleVoucherWordList } from '@/api/fms/config/voucher-word'
+import { exportVoucherStatistics, getVoucherStatisticsList } from '@/api/fms/voucher/statistics'
 import download from '@/utils/download'
-import { formatDate } from '@/utils/formatTime'
-import FmsVoucherWordSelect from '@/views/fms/config/voucher-word/components/FmsVoucherWordSelect.vue'
-import FmsPrintPreview from '@/views/fms/components/print/FmsPrintPreview.vue'
-import { buildPeriodFilename, formatMoney, formatPeriodLabel } from '@/views/fms/utils/format'
-import { buildFmsTablePrintHtml } from '@/views/fms/utils/print'
+import { formatDate } from '@/utils/date'
+import { checkPermi } from '@/utils/permission'
+import { FmsPrintPreview } from '@/views/fms/components/print'
+import { FmsVoucherWordSelect } from '@/views/fms/config/voucher-word/components'
+import { useFmsStore } from '@/views/fms/store/fms'
+import {
+  buildPeriodFilename,
+  formatPeriodLabel,
+  formatFmsAmount,
+  formatFmsEntryAmount,
+  buildFmsTablePrintHtml
+} from '@/views/fms/utils'
 
 defineOptions({ name: 'FmsVoucherStatistics' })
 
-const message = useMessage() // 消息弹窗
+const message = useMessage()
 const router = useRouter()
 const fmsStore = useFmsStore()
-const accountSetId = computed(() => fmsStore.getAccountSetId) // 当前账套编号
+const accountSetId = computed(() => fmsStore.getAccountSetId)
 
-const currentMonth = formatDate(new Date(), 'YYYY-MM') // 当前月份
-const loading = ref(false) // 列表的加载中
+const currentMonth = formatDate(new Date(), 'YYYY-MM')
+const loading = ref(false)
+const exportLoading = ref(false)
 const monthRange = ref<string[]>([currentMonth, currentMonth]) // 凭证期间范围
-const voucherWords = ref<FmsVoucherWordVO[]>([]) // 凭证字列表
-const list = ref<FmsVoucherStatisticsVO[]>([]) // 凭证汇总列表
-const queryParams = reactive<FmsVoucherStatisticsReqVO>(createDefaultQuery()) // 查询参数
-const queryFormRef = ref<FormInstance>() // 搜索的表单 Ref
-const printPreviewRef = ref<InstanceType<typeof FmsPrintPreview>>() // 打印预览 Ref
+const voucherWords = ref<FmsVoucherWordRespVO[]>([])
+const list = ref<FmsVoucherStatisticsRespVO[]>([])
+const queryParams = reactive<FmsVoucherStatisticsReqVO>(createDefaultQuery())
+const queryFormRef = ref<FormInstance>()
+const printPreviewRef = ref<InstanceType<typeof FmsPrintPreview>>()
 
 watch(accountSetId, () => init())
 
@@ -160,7 +52,7 @@ async function init() {
   }
   queryParams.accountSetId = accountSetId.value
   const [wordList, accountingMonth] = await Promise.all([
-    FmsVoucherWordApi.getVoucherWordSimpleList(accountSetId.value),
+    getSimpleVoucherWordList(accountSetId.value),
     fmsStore.loadCurrentMonth()
   ])
   voucherWords.value = wordList
@@ -168,15 +60,17 @@ async function init() {
     monthRange.value = [accountingMonth, accountingMonth]
     Object.assign(queryParams, createDefaultQuery(accountSetId.value, accountingMonth))
   }
-  await getList()
+  await handleRefresh()
 }
 
-/** 查询凭证汇总列表 */
-async function getList() {
-  if (!accountSetId.value) return
+/** 刷新列表 */
+async function handleRefresh() {
+  if (!accountSetId.value) {
+    return
+  }
   loading.value = true
   try {
-    list.value = await FmsVoucherStatisticsApi.getVoucherStatisticsList(queryParams)
+    list.value = await getVoucherStatisticsList(queryParams)
   } finally {
     loading.value = false
   }
@@ -184,26 +78,30 @@ async function getList() {
 
 /** 搜索凭证汇总 */
 function handleQuery() {
-  if (monthRange.value.length !== 2) return
+  if (monthRange.value.length !== 2) {
+    return
+  }
   queryParams.startMonth = monthRange.value[0]
   queryParams.endMonth = monthRange.value[1]
-  getList()
+  handleRefresh()
 }
 
 /** 重置搜索条件 */
-function resetQuery() {
+function handleReset() {
   queryFormRef.value?.resetFields()
   const accountingMonth = fmsStore.getCurrentMonth || currentMonth
   monthRange.value = [accountingMonth, accountingMonth]
   Object.assign(queryParams, createDefaultQuery(accountSetId.value || 0, accountingMonth))
-  getList()
+  handleRefresh()
 }
 
 /** 打开科目明细账 */
-function openDetail(row: FmsVoucherStatisticsVO) {
-  if (!checkPermi(['fms:ledger:detail:query'])) return
+function openDetail(row: FmsVoucherStatisticsRespVO) {
+  if (!checkPermi(['fms:ledger:detail:query'])) {
+    return
+  }
   router.push({
-    path: '/fms/ledger/detail',
+    name: 'FmsDetailLedger',
     query: {
       subjectId: row.subjectId,
       startMonth: queryParams.startMonth,
@@ -213,17 +111,19 @@ function openDetail(row: FmsVoucherStatisticsVO) {
 }
 
 /** 导出凭证汇总表 */
-const exportLoading = ref(false) // 导出的加载中
 async function handleExport() {
   try {
     await message.exportConfirm()
-    exportLoading.value = true
-    const data = await FmsVoucherStatisticsApi.exportVoucherStatistics(queryParams)
+  } catch {
+    return
+  }
+  exportLoading.value = true
+  try {
+    const data = await exportVoucherStatistics(queryParams)
     download.excel(
       data,
       buildPeriodFilename('凭证汇总表', queryParams.startMonth, queryParams.endMonth)
     )
-  } catch {
   } finally {
     exportLoading.value = false
   }
@@ -251,18 +151,22 @@ function getSummaries({
   columns,
   data
 }: {
-  columns: TableColumnCtx<FmsVoucherStatisticsVO>[]
-  data: FmsVoucherStatisticsVO[]
+  columns: TableColumnCtx<FmsVoucherStatisticsRespVO>[]
+  data: FmsVoucherStatisticsRespVO[]
 }) {
   const totalRows = data.filter((item) => item.level === queryParams.minLevel)
   return columns.map((column, index) => {
-    if (index === 0) return '总计'
-    if (index === 1) return ''
+    if (index === 0) {
+      return '总计'
+    }
+    if (index === 1) {
+      return ''
+    }
     const amount = totalRows.reduce(
       (sum, item) => sum + Number(item[column.property as 'debitAmount' | 'creditAmount'] || 0),
       0
     )
-    return formatMoney(amount)
+    return formatFmsAmount(amount)
   })
 }
 
@@ -281,7 +185,125 @@ function createDefaultQuery(
 }
 
 /** 初始化 */
-onMounted(() => {
-  init()
-})
+onMounted(init)
 </script>
+
+<template>
+  <DocAlert title="【凭证】凭证管理" url="https://doc.iocoder.cn/fms/voucher/" />
+  <!-- 搜索 -->
+  <ContentWrap>
+    <ElForm
+      ref="queryFormRef"
+      :inline="true"
+      :model="queryParams"
+      class="-mb-15px"
+      label-width="68px"
+    >
+      <ElFormItem label="会计期间">
+        <ElDatePicker
+          v-model="monthRange"
+          :clearable="false"
+          class="!w-240px"
+          end-placeholder="结束月份"
+          start-placeholder="开始月份"
+          type="monthrange"
+          value-format="YYYY-MM"
+        />
+      </ElFormItem>
+      <ElFormItem label="凭证字" prop="voucherWordId">
+        <FmsVoucherWordSelect
+          v-model="queryParams.voucherWordId"
+          :options="voucherWords"
+          clearable
+          class="!w-240px"
+        />
+      </ElFormItem>
+      <ElFormItem label="凭证号">
+        <div class="flex !w-240px items-center gap-8px [&_.el-input-number]:!w-105px">
+          <ElInputNumber
+            v-model="queryParams.minVoucherNumber"
+            :controls="false"
+            :min="1"
+            placeholder="起始号"
+          />
+          <span>至</span>
+          <ElInputNumber
+            v-model="queryParams.maxVoucherNumber"
+            :controls="false"
+            :min="1"
+            placeholder="结束号"
+          />
+        </div>
+      </ElFormItem>
+      <ElFormItem label="科目级次">
+        <div class="flex !w-240px items-center gap-8px [&_.el-input-number]:!w-105px">
+          <ElInputNumber v-model="queryParams.minLevel" :controls="false" :min="1" :max="10" />
+          <span>至</span>
+          <ElInputNumber v-model="queryParams.maxLevel" :controls="false" :min="1" :max="10" />
+        </div>
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</ElButton>
+        <ElButton @click="handleReset"><Icon icon="ep:refresh" class="mr-5px" /> 重置</ElButton>
+        <ElButton
+          type="primary"
+          plain
+          @click="router.push({ name: 'FmsVoucherCreate' })"
+          v-hasPermi="['fms:voucher:create']"
+          v-if="fmsStore.isAccountSetWritable"
+        >
+          <Icon class="mr-5px" icon="ep:plus" /> 新增
+        </ElButton>
+        <ElButton type="primary" plain @click="handlePrint" v-hasPermi="['fms:voucher:print']">
+          <Icon icon="ep:printer" class="mr-5px" /> 打印
+        </ElButton>
+        <ElButton
+          type="success"
+          plain
+          :loading="exportLoading"
+          @click="handleExport"
+          v-hasPermi="['fms:voucher:statistics:export']"
+        >
+          <Icon icon="ep:download" class="mr-5px" /> 导出
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
+  </ContentWrap>
+
+  <!-- 列表 -->
+  <ContentWrap class="[&_.el-table__footer-wrapper_td]:font-600">
+    <ElTable
+      id="voucher-statistics-table"
+      v-loading="loading"
+      :data="list"
+      :summary-method="getSummaries"
+      border
+      show-summary
+      stripe
+    >
+      <ElTableColumn label="科目编码" min-width="160" prop="subjectCode">
+        <template #default="scope">
+          <ElButton
+            v-if="checkPermi(['fms:ledger:detail:query'])"
+            link
+            type="primary"
+            @click="openDetail(scope.row)"
+          >
+            {{ scope.row.subjectCode }}
+          </ElButton>
+          <span v-else>{{ scope.row.subjectCode }}</span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="科目名称" min-width="220" prop="subjectName" />
+      <ElTableColumn align="right" label="借方金额" min-width="180" prop="debitAmount">
+        <template #default="scope">{{ formatFmsEntryAmount(scope.row.debitAmount) }}</template>
+      </ElTableColumn>
+      <ElTableColumn align="right" label="贷方金额" min-width="180" prop="creditAmount">
+        <template #default="scope">{{ formatFmsEntryAmount(scope.row.creditAmount) }}</template>
+      </ElTableColumn>
+    </ElTable>
+  </ContentWrap>
+
+  <!-- 打印预览 -->
+  <FmsPrintPreview ref="printPreviewRef" />
+</template>

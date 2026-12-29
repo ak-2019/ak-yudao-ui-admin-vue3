@@ -2,13 +2,20 @@ export default {
   layout: {
     expandNavigation: 'Expand navigation',
     collapseNavigation: 'Collapse navigation',
+    closeNavigation: 'Close navigation menu',
+    mainNavigation: 'Main navigation',
     switchLanguage: 'Switch language',
     toggleDarkMode: 'Toggle dark mode',
+    switchLayout: 'Switch page layout',
+    layoutTitle: 'Page layout',
+    layoutHint: 'Applies immediately',
     enterFullscreen: 'Enter fullscreen',
     exitFullscreen: 'Exit fullscreen',
     menuSearch: 'Search menu',
+    menuSearchPlaceholder: 'Enter menu title or path',
     switchSize: 'Switch size',
-    message: 'Messages'
+    message: 'Messages',
+    openChat: 'Open chat'
   },
   common: {
     inputText: 'Please input',
@@ -58,6 +65,8 @@ export default {
     importMessage: 'Whether to confirm import data item?',
     createSuccess: 'Create Success',
     updateSuccess: 'Update Success',
+    saveSuccess: 'Save Success',
+    operationSuccess: 'Operation Success',
     delMessage: 'Delete the selected data?',
     delDataMessage: 'Delete the data?',
     delNoData: 'Please select the data to delete',
@@ -154,7 +163,7 @@ export default {
     remember: 'Remember me',
     hasUser: 'Existing account? Go to login',
     forgetPassword: 'Forget password?',
-    tenantNamePlaceholder: 'Please Enter Tenant Name',
+    tenantNamePlaceholder: 'Please Select Tenant',
     usernamePlaceholder: 'Please Enter Username',
     passwordPlaceholder: 'Please Enter Password',
     codePlaceholder: 'Please Enter Verification Code',
@@ -183,6 +192,7 @@ export default {
   },
   router: {
     login: 'Login',
+    socialLogin: 'Social Login',
     home: 'Home',
     analysis: 'Analysis',
     workplace: 'Workplace'
@@ -476,6 +486,7 @@ export default {
   cropper: {
     selectImage: 'Select Image',
     uploadSuccess: 'Uploaded success!',
+    imageTooBig: 'Image too big',
     modalTitle: 'Avatar upload',
     okText: 'Confirm and upload',
     btn_reset: 'Reset',

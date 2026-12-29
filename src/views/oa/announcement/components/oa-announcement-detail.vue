@@ -1,0 +1,86 @@
+<script setup lang="ts">
+import type { OaAnnouncementRespVO } from '@/api/oa/announcement'
+import { DICT_TYPE } from '@/utils/constants'
+import { getAnnouncement, updateAnnouncementReadStatus } from '@/api/oa/announcement'
+import { formatDateTime } from '@/utils/date'
+
+defineOptions({ name: 'OaAnnouncementDetail' })
+
+const dialogVisible = ref(false) // 弹窗的是否展示
+const loading = ref(false) // 详情的加载中
+const announcement = ref<OaAnnouncementRespVO>() // 公告详情
+
+const emit = defineEmits<{ read: [id: number] }>() // 定义 read 事件，用于同步列表阅读状态
+
+/** 打开公告详情 */
+async function open(id: number, markAsRead = false) {
+  dialogVisible.value = true
+  announcement.value = undefined
+  loading.value = true
+  try {
+    // 查询公告详情
+    const data: OaAnnouncementRespVO = await getAnnouncement(id)
+    announcement.value = data
+    // 接收人阅读未读公告时，同步阅读状态
+    if (markAsRead && !data.readStatus) {
+      await updateAnnouncementReadStatus(id)
+      data.readStatus = true
+      emit('read', id)
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 供父组件打开详情弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <!-- 公告详情 -->
+  <Dialog v-model="dialogVisible" title="公告详情" width="780px">
+    <ElDescriptions v-loading="loading" :column="1" border class="announcement-detail">
+      <ElDescriptionsItem label="公告标题">{{ announcement?.title }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="发布人">
+        {{ announcement?.publisherUserName }}
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="发布时间">
+        {{ formatDateTime(announcement?.createTime) }}
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="所属部门">
+        {{ announcement?.publisherDeptName }}
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="公告类型">
+        <DictTag :type="DICT_TYPE.OA_ANNOUNCEMENT_TYPE" :value="announcement?.type ?? ''" />
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="优先级">
+        <DictTag v-if="announcement" :type="DICT_TYPE.OA_PRIORITY" :value="announcement.priority" />
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="公告内容">
+        <div class="min-h-120px" v-dompurify-html="announcement?.content || ''"></div>
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="相关链接">
+        <ElLink v-if="announcement?.url" :href="announcement.url" target="_blank" type="primary">
+          打开链接
+        </ElLink>
+      </ElDescriptionsItem>
+    </ElDescriptions>
+  </Dialog>
+</template>
+
+<style scoped lang="scss">
+.announcement-detail {
+  :deep(.el-descriptions__table) {
+    table-layout: fixed;
+  }
+
+  :deep(.el-descriptions__label) {
+    width: 100px;
+    white-space: nowrap;
+  }
+
+  :deep(.el-descriptions__content) {
+    overflow-wrap: anywhere;
+  }
+}
+</style>

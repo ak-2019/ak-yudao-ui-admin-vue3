@@ -1,11 +1,12 @@
 import type {
   AssessmentConfigVO,
-  AssessmentDimensionVO
+  HrmPerformanceAssessmentTemplateDimension
 } from '@/api/hrm/performance/config/assessment-template'
 import {
+  HrmPerformanceQuotaScoreType,
   HrmPerformanceScoreCalculation,
   HrmPerformanceUpperLimitType
-} from '@/views/hrm/utils/constants'
+} from '@/utils/constants'
 
 /** 创建默认考核配置 */
 export function createDefaultAssessmentConfig(): AssessmentConfigVO {
@@ -64,10 +65,17 @@ export function validateAssessmentConfig(config?: AssessmentConfigVO) {
       if (quota.scoreType === undefined || quota.scoreType === null) {
         return `指标（${quotaName}）评分方式不能为空`
       }
+      if (
+        isCompletionRateQuota(quota.scoreType) &&
+        quota.targetValue?.trim() &&
+        !isValidTargetValue(quota.targetValue)
+      ) {
+        return `完成率指标（${quotaName}）的默认目标值必须是大于 0 的数字`
+      }
       quotaTotalWeight += quota.weight as number
     }
     if (dimension.allowEdit) {
-      if (quotaTotalWeight > 100) {
+      if (quotaTotalWeight > 100 && !isHundred(quotaTotalWeight)) {
         return `可编辑维度（${dimensionName}）指标权重总和不能大于 100%`
       }
     } else if (!isHundred(quotaTotalWeight)) {
@@ -94,8 +102,23 @@ export function cloneAssessmentConfig(config: AssessmentConfigVO): AssessmentCon
 }
 
 /** 获得指标权重合计 */
-export function getQuotaWeightTotal(dimension: AssessmentDimensionVO) {
-  return (dimension.quotas || []).reduce((total, quota) => total + Number(quota.weight || 0), 0)
+export function getQuotaWeightTotal(dimension: HrmPerformanceAssessmentTemplateDimension) {
+  return Number(
+    (dimension.quotas || [])
+      .reduce((total, quota) => total + Number(quota.weight || 0), 0)
+      .toFixed(2)
+  )
+}
+
+/** 平均分配权重：保留两位小数，除不尽的 0.01 从末项往前逐项补齐，合计等于总权重 */
+export function averageWeights(count: number, totalWeight = 100) {
+  const totalCents = Math.round(totalWeight * 100)
+  const baseCents = Math.floor(totalCents / count)
+  const remainder = totalCents - baseCents * count
+  return Array.from(
+    { length: count },
+    (_, index) => (baseCents + (index >= count - remainder ? 1 : 0)) / 100
+  )
 }
 
 /** 判断权重是否为 100% */
@@ -116,6 +139,26 @@ export function isValidPerformanceCoefficient(coefficient: number) {
 /** 判断两个数值是否相等，避免浮点数计算误差 */
 export function isSameNumber(left: number, right: number) {
   return Math.abs(left - right) < 0.000001
+}
+
+/** 判断指标是否按完成率计分 */
+export function isCompletionRateQuota(scoreType?: number) {
+  return scoreType === HrmPerformanceQuotaScoreType.COMPLETION_RATE
+}
+
+/** 判断完成率目标值是否合法：大于 0 的纯数字；仅用于前端提示，最终以后端校验为准 */
+export function isValidTargetValue(value?: string) {
+  return isPlainNumber(value) && Number(value?.trim()) > 0
+}
+
+/** 判断完成率实际值是否合法：不小于 0 的纯数字；仅用于前端提示，最终以后端校验为准 */
+export function isValidActualValue(value?: string) {
+  return isPlainNumber(value)
+}
+
+/** 判断是否为纯数字文本，不含正负号、千分位、百分号和科学计数法 */
+function isPlainNumber(value?: string) {
+  return /^\d+(\.\d+)?$/.test(value?.trim() || '')
 }
 
 /** 判断权重是否合法 */

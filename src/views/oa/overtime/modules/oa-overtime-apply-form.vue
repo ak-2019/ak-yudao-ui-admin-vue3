@@ -1,0 +1,162 @@
+<script setup lang="ts">
+import type { OaOvertimeApplyRespVO } from '@/api/oa/overtime'
+import type { FormInstance, FormRules } from 'element-plus'
+import { createOvertimeApply, getOvertimeApply, updateOvertimeApply } from '@/api/oa/overtime'
+import { DICT_TYPE } from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+
+defineOptions({ name: 'OaOvertimeApplyForm' })
+
+const emit = defineEmits<{
+  success: []
+}>() // 定义 success 事件，用于操作成功后的回调
+
+const message = useMessage() // 消息弹窗
+
+const dialogVisible = ref(false) // 弹窗是否展示
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}加班申请`) // 弹窗标题
+const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
+const formData = ref<Partial<OaOvertimeApplyRespVO>>({}) // 表单数据
+const formRules = reactive<FormRules>({
+  title: [{ required: true, message: '标题不能为空', trigger: 'blur' }],
+  urgency: [{ required: true, message: '紧急程度不能为空', trigger: 'change' }],
+  type: [{ required: true, message: '加班类型不能为空', trigger: 'change' }],
+  startTime: [{ required: true, message: '开始时间不能为空', trigger: 'change' }],
+  endTime: [{ required: true, message: '结束时间不能为空', trigger: 'change' }],
+  reason: [{ required: true, message: '申请原因不能为空', trigger: 'blur' }]
+})
+const formRef = ref<FormInstance>() // 表单 Ref
+
+const days = computed(() => {
+  if (!formData.value.startTime || !formData.value.endTime) {
+    return undefined
+  }
+  // 按整数毫秒保留一位小数，HALF_UP 舍入（0.15 天为 0.2 天）。
+  const duration = Number(formData.value.endTime) - Number(formData.value.startTime)
+  return Math.round(duration / (24 * 60 * 60 * 100)) / 10
+}) // 按申请起止时间计算天数
+
+/** 打开弹窗 */
+async function open(id?: number) {
+  dialogVisible.value = true
+  resetForm()
+  // 修改时，设置数据
+  if (id) {
+    formData.value.id = id
+    formLoading.value = true
+    try {
+      formData.value = await getOvertimeApply(id)
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  // 提交请求
+  formLoading.value = true
+  try {
+    if (!formData.value.id) {
+      await createOvertimeApply(formData.value)
+    } else {
+      await updateOvertimeApply(formData.value)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = {}
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :title="title" width="800px">
+    <ElForm
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="150px"
+    >
+      <ElFormItem label="标题" prop="title">
+        <ElInput v-model="formData.title" placeholder="请输入标题" maxlength="255" />
+      </ElFormItem>
+      <ElFormItem label="紧急程度" prop="urgency">
+        <ElSelect v-model="formData.urgency" placeholder="请选择紧急程度" class="!w-full">
+          <ElOption
+            v-for="dict in getIntDictOptions(DICT_TYPE.OA_APPLY_URGENCY)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="加班类型" prop="type">
+        <ElSelect v-model="formData.type" placeholder="请选择加班类型" class="!w-full">
+          <ElOption
+            v-for="dict in getIntDictOptions(DICT_TYPE.OA_OVERTIME_TYPE)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="开始时间" prop="startTime">
+        <ElDatePicker
+          v-model="formData.startTime"
+          type="datetime"
+          value-format="x"
+          placeholder="请选择开始时间"
+          class="!w-full"
+        />
+      </ElFormItem>
+      <ElFormItem label="结束时间" prop="endTime">
+        <ElDatePicker
+          v-model="formData.endTime"
+          type="datetime"
+          value-format="x"
+          placeholder="请选择结束时间"
+          class="!w-full"
+        />
+      </ElFormItem>
+      <ElFormItem label="申请原因" prop="reason">
+        <ElInput
+          v-model="formData.reason"
+          maxlength="5000"
+          placeholder="请输入申请原因"
+          type="textarea"
+          :rows="3"
+        />
+      </ElFormItem>
+      <ElFormItem label="天数">
+        <ElInput :model-value="days" disabled>
+          <template #append>天</template>
+        </ElInput>
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">保 存</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

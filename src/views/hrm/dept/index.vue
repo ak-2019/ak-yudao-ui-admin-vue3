@@ -1,108 +1,11 @@
-<template>
-  <doc-alert title="【组织】工作台、组织架构" url="https://doc.iocoder.cn/hrm/organization/" />
-
-  <!-- 搜索工作栏 -->
-  <ContentWrap>
-    <el-form
-      ref="queryFormRef"
-      :inline="true"
-      :model="queryParams"
-      class="-mb-15px"
-      label-width="82px"
-    >
-      <el-form-item label="部门名称" prop="name">
-        <el-input
-          v-model="queryParams.name"
-          clearable
-          placeholder="请输入部门名称"
-          class="!w-240px"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery">
-          <Icon icon="ep:search" class="mr-5px" />
-          搜索
-        </el-button>
-        <el-button @click="resetQuery">
-          <Icon icon="ep:refresh" class="mr-5px" />
-          重置
-        </el-button>
-        <el-button
-          v-hasPermi="['system:dept:create']"
-          type="primary"
-          plain
-          @click="openDeptManagement"
-        >
-          <Icon icon="ep:plus" class="mr-5px" />
-          新建部门
-        </el-button>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <!-- 组织树 -->
-  <ContentWrap>
-    <el-alert
-      class="mb-15px"
-      :closable="false"
-      show-icon
-      title="人数格式为：直属人数（包含下级部门人数）"
-      type="info"
-    />
-    <el-table
-      v-loading="loading"
-      :data="filteredDeptList"
-      :show-overflow-tooltip="true"
-      :stripe="true"
-      default-expand-all
-      row-key="id"
-    >
-      <el-table-column label="部门名称" min-width="280">
-        <template #default="{ row }">
-          <el-link type="primary" underline="never" @click="openDetail(row.id)">
-            {{ row.name }}
-          </el-link>
-        </template>
-      </el-table-column>
-      <el-table-column align="center" min-width="180">
-        <template #header>
-          <el-tooltip content="直属在职人数（包含下级部门在职人数）" placement="top">
-            <span>在职员工</span>
-          </el-tooltip>
-        </template>
-        <template #default="{ row }">
-          {{ formatStatistics(row.directStatistics, row.totalStatistics, 'activeCount') }}
-        </template>
-      </el-table-column>
-      <el-table-column align="center" min-width="180">
-        <template #header>
-          <el-tooltip content="直属全职人数（包含下级部门全职人数）" placement="top">
-            <span>全职员工</span>
-          </el-tooltip>
-        </template>
-        <template #default="{ row }">
-          {{ formatStatistics(row.directStatistics, row.totalStatistics, 'fullTimeCount') }}
-        </template>
-      </el-table-column>
-      <el-table-column align="center" min-width="180">
-        <template #header>
-          <el-tooltip content="直属非全职人数（包含下级部门非全职人数）" placement="top">
-            <span>非全职人数</span>
-          </el-tooltip>
-        </template>
-        <template #default="{ row }">
-          {{ formatStatistics(row.directStatistics, row.totalStatistics, 'nonFullTimeCount') }}
-        </template>
-      </el-table-column>
-    </el-table>
-  </ContentWrap>
-</template>
-
+<!-- 组织列表页 -->
 <script lang="ts" setup>
 import type { FormInstance } from 'element-plus'
-import * as EmployeeApi from '@/api/hrm/employee'
-import * as DeptApi from '@/api/system/dept'
+import type { HrmEmployeeDeptStatisticsRespVO } from '@/api/hrm/employee'
+import type { DeptSimpleRespVO } from '@/api/system/dept'
+
+import { getEmployeeDeptStatistics } from '@/api/hrm/employee'
+import { getSimpleDeptList } from '@/api/system/dept'
 import { handleTree } from '@/utils/tree'
 
 defineOptions({ name: 'HrmDept' })
@@ -113,7 +16,9 @@ interface EmployeeStatistics {
   nonFullTimeCount: number
 }
 
-interface DeptTreeNode extends DeptApi.DeptVO {
+type SimpleDeptTreeNode = DeptSimpleRespVO & { children?: SimpleDeptTreeNode[] }
+
+interface DeptTreeNode extends DeptSimpleRespVO {
   children?: DeptTreeNode[]
   directStatistics: EmployeeStatistics
   totalStatistics: EmployeeStatistics
@@ -125,24 +30,24 @@ const EMPTY_STATISTICS: EmployeeStatistics = {
   nonFullTimeCount: 0
 }
 
-const router = useRouter() // 路由
+const router = useRouter()
 
 const loading = ref(true) // 组织树加载中
-const deptTree = ref<DeptTreeNode[]>([]) // 组织树
+const deptTree = ref<DeptTreeNode[]>([])
 const queryParams = reactive({
   name: undefined as string | undefined
 })
 const appliedName = ref<string>() // 已应用的部门名称
-const queryFormRef = ref<FormInstance>() // 搜索表单 Ref
-const filteredDeptList = computed(() => filterDeptTree(deptTree.value, appliedName.value)) // 过滤后的部门列表
+const queryFormRef = ref<FormInstance>()
+const filteredDeptList = computed(() => filterDeptTree(deptTree.value, appliedName.value))
 
 /** 查询组织树和员工统计 */
-async function getList() {
+async function handleRefresh() {
   loading.value = true
   try {
     const [deptList, statisticsList] = await Promise.all([
-      DeptApi.getSimpleDeptList(),
-      EmployeeApi.getEmployeeDeptStatistics()
+      getSimpleDeptList(),
+      getEmployeeDeptStatistics()
     ])
     deptTree.value = buildDeptTree(deptList, statisticsList)
   } finally {
@@ -156,27 +61,27 @@ function handleQuery() {
 }
 
 /** 重置部门搜索 */
-function resetQuery() {
+function handleReset() {
   queryFormRef.value?.resetFields()
   appliedName.value = undefined
 }
 
 /** 前往部门管理 */
 function openDeptManagement() {
-  router.push('/system/dept')
+  router.push({ name: 'SystemDept' })
 }
 
-/** 打开组织详情 */
-function openDetail(id: number) {
+/** 查看组织详情 */
+function handleDetail(id: number) {
   router.push({ name: 'HrmDeptDetail', params: { id } })
 }
 
 /** 构建包含直属与下级人数统计的组织树 */
 function buildDeptTree(
-  deptList: DeptApi.DeptVO[],
-  statisticsList: EmployeeApi.HrmEmployeeDeptStatisticsVO[]
+  deptList: DeptSimpleRespVO[],
+  statisticsList: HrmEmployeeDeptStatisticsRespVO[]
 ): DeptTreeNode[] {
-  function buildNode(dept: DeptApi.DeptVO): DeptTreeNode {
+  function buildNode(dept: SimpleDeptTreeNode): DeptTreeNode {
     const children = (dept.children || []).map(buildNode)
     const directStatistics = statisticsList.find((statistics) => statistics.deptId === dept.id) || {
       ...EMPTY_STATISTICS
@@ -197,7 +102,7 @@ function buildDeptTree(
     }
   }
 
-  return (handleTree(deptList) as DeptApi.DeptVO[]).map(buildNode)
+  return (handleTree(deptList) as SimpleDeptTreeNode[]).map(buildNode)
 }
 
 /** 按部门名称过滤组织树，并保留命中节点的上级路径 */
@@ -225,7 +130,106 @@ function formatStatistics(
 }
 
 /** 初始化 */
-onMounted(() => {
-  getList()
-})
+onMounted(handleRefresh)
 </script>
+
+<template>
+  <DocAlert title="【组织】工作台、组织架构" url="https://doc.iocoder.cn/hrm/organization/" />
+
+  <!-- 搜索工作栏 -->
+  <ContentWrap>
+    <ElForm
+      ref="queryFormRef"
+      :inline="true"
+      :model="queryParams"
+      class="-mb-15px"
+      label-width="82px"
+    >
+      <ElFormItem label="部门名称" prop="name">
+        <ElInput
+          v-model="queryParams.name"
+          clearable
+          placeholder="请输入部门名称"
+          class="!w-240px"
+          @keyup.enter="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery">
+          <Icon icon="ep:search" class="mr-5px" />
+          搜索
+        </ElButton>
+        <ElButton @click="handleReset">
+          <Icon icon="ep:refresh" class="mr-5px" />
+          重置
+        </ElButton>
+        <ElButton
+          v-hasPermi="['system:dept:create']"
+          type="primary"
+          plain
+          @click="openDeptManagement"
+        >
+          <Icon icon="ep:plus" class="mr-5px" />
+          新建部门
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
+  </ContentWrap>
+
+  <!-- 组织树 -->
+  <ContentWrap>
+    <ElAlert
+      class="mb-15px"
+      :closable="false"
+      show-icon
+      title="人数格式为：直属人数（包含下级部门人数）"
+      type="info"
+    />
+    <ElTable
+      v-loading="loading"
+      :data="filteredDeptList"
+      :show-overflow-tooltip="true"
+      :stripe="true"
+      default-expand-all
+      row-key="id"
+    >
+      <ElTableColumn label="部门名称" min-width="280">
+        <template #default="{ row }">
+          <ElLink type="primary" underline="never" @click="handleDetail(row.id)">
+            {{ row.name }}
+          </ElLink>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn align="center" min-width="180">
+        <template #header>
+          <ElTooltip content="直属在职人数（包含下级部门在职人数）" placement="top">
+            <span>在职员工</span>
+          </ElTooltip>
+        </template>
+        <template #default="{ row }">
+          {{ formatStatistics(row.directStatistics, row.totalStatistics, 'activeCount') }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn align="center" min-width="180">
+        <template #header>
+          <ElTooltip content="直属全职人数（包含下级部门全职人数）" placement="top">
+            <span>全职员工</span>
+          </ElTooltip>
+        </template>
+        <template #default="{ row }">
+          {{ formatStatistics(row.directStatistics, row.totalStatistics, 'fullTimeCount') }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn align="center" min-width="180">
+        <template #header>
+          <ElTooltip content="直属非全职人数（包含下级部门非全职人数）" placement="top">
+            <span>非全职人数</span>
+          </ElTooltip>
+        </template>
+        <template #default="{ row }">
+          {{ formatStatistics(row.directStatistics, row.totalStatistics, 'nonFullTimeCount') }}
+        </template>
+      </ElTableColumn>
+    </ElTable>
+  </ContentWrap>
+</template>

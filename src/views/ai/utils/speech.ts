@@ -1,14 +1,15 @@
 /**
- * AI 语音：平台能力、状态、格式化、下载用的工具方法
+ * AI 语音：平台能力、状态、文本长度、下载用的工具方法
  */
 
-import { SpeechVO } from '@/api/ai/speech'
-import { ModelVO } from '@/api/ai/model/model'
+import type { AiSpeechRespVO } from '@/api/ai/creation/speech'
+import type { AiModelRespVO } from '@/api/ai/model'
+import { AiSpeechStatusEnum } from '@/utils/constants'
+import { openSafeUrl } from '@/utils/url'
 
-/** 朗读文本的计数单位：GBK 字节 */
-export const SPEECH_TEXT_UNIT_GBK = 'gbk'
+export const SPEECH_TEXT_UNIT_GBK = 'gbk' // 朗读文本的计数单位：GBK 字节
 
-/** 语音合成平台的能力：上限、格式、语速与后端各语音模型的校验一致，提交时后端会再校验 */
+/** 语音合成平台的能力：上限、格式、语速，提交时后端会再校验 */
 export interface SpeechPlatformConfig {
   async: boolean // 是否为长文本任务（腾讯云）：后台提交后等待结果，可能需要数分钟
   maxTextLength: number // 朗读文本的上限
@@ -19,7 +20,6 @@ export interface SpeechPlatformConfig {
   voices: { value: string; name: string }[] // 推荐音色，也可输入服务商的其它音色
 }
 
-/** 语音合成平台的能力，key 为 AI 平台 */
 export const SPEECH_PLATFORM_CONFIGS: Record<string, SpeechPlatformConfig> = {
   // 阿里云：通义千问 Qwen TTS
   ALIBABA: {
@@ -80,50 +80,53 @@ export const SPEECH_PLATFORM_CONFIGS: Record<string, SpeechPlatformConfig> = {
     minSpeed: 0.5,
     maxSpeed: 2,
     voices: [{ value: '5003', name: '度逍遥' }]
+  },
+  // DeepSeek：整段合成，只有两个音色，不支持调节语速
+  DEEPSEEK: {
+    async: false,
+    maxTextLength: 5000,
+    textUnit: 'char',
+    formats: ['wav'],
+    minSpeed: 1,
+    maxSpeed: 1,
+    voices: [
+      { value: 'stella', name: '海星（女声）' },
+      { value: 'tide', name: '暗潮（男声）' }
+    ]
   }
-}
+} // 语音合成平台的能力，key 为 AI 平台
 
 /** 语音模型：AI 模型 + 平台的能力 */
-export type SpeechModel = Pick<ModelVO, 'id' | 'name' | 'model' | 'platform'> & SpeechPlatformConfig
+export type SpeechModel = Pick<AiModelRespVO, 'id' | 'name' | 'model' | 'platform'> &
+  SpeechPlatformConfig
 
 /** 构建语音模型：只保留支持语音合成的平台 */
-export const buildSpeechModels = (models: ModelVO[]): SpeechModel[] =>
-  models
-    .filter((model) => !!SPEECH_PLATFORM_CONFIGS[model.platform])
+export function buildSpeechModels(models: AiModelRespVO[]): SpeechModel[] {
+  return models
+    .filter((model) => !!SPEECH_PLATFORM_CONFIGS[model.platform!])
     .map((model) => ({
       id: model.id,
       name: model.name,
       model: model.model,
       platform: model.platform,
-      ...SPEECH_PLATFORM_CONFIGS[model.platform]
+      ...SPEECH_PLATFORM_CONFIGS[model.platform!]
     }))
-
-/** AI 语音的状态 */
-export const AiSpeechStatusEnum = {
-  IN_PROGRESS: 10, // 生成中
-  SUCCESS: 20, // 已完成
-  FAIL: 30 // 已失败
-}
-
-/** AI 语音的状态名字 */
-export const AiSpeechStatusLabels: Record<number, string> = {
-  [AiSpeechStatusEnum.IN_PROGRESS]: '生成中',
-  [AiSpeechStatusEnum.SUCCESS]: '已完成',
-  [AiSpeechStatusEnum.FAIL]: '已失败'
 }
 
 /** 是否生成中 */
-export const isSpeechRunning = (speech?: SpeechVO) =>
-  speech?.status === AiSpeechStatusEnum.IN_PROGRESS
+export function isSpeechRunning(speech?: AiSpeechRespVO) {
+  return speech?.status === AiSpeechStatusEnum.IN_PROGRESS
+}
 
 /** 是否可播放、下载 */
-export const canPlaySpeech = (speech?: SpeechVO) =>
-  speech?.status === AiSpeechStatusEnum.SUCCESS && !!speech.audioUrl
+export function canPlaySpeech(speech?: AiSpeechRespVO) {
+  return speech?.status === AiSpeechStatusEnum.SUCCESS && !!speech.audioUrl
+}
 
 /**
  * 朗读文本的长度：按字符（码点）计数；GBK 时按 GBK 字节估算（ASCII 1 字节，其它 2 字节），以后端校验为准
  */
-export const getSpeechTextLength = (text: string, textUnit?: string): number => {
+export function getSpeechTextLength(text: string, textUnit?: string): number {
   if (!text) {
     return 0
   }
@@ -134,42 +137,15 @@ export const getSpeechTextLength = (text: string, textUnit?: string): number => 
   return chars.reduce((total, char) => total + (char.charCodeAt(0) <= 0x7f ? 1 : 2), 0)
 }
 
-/** 音频格式的文件扩展名：ogg_opus 为 opus，与后端一致 */
-export const getSpeechFileExtension = (format?: string) =>
-  format === 'ogg_opus' ? 'opus' : format || 'mp3'
-
-/** 音频格式的展示名字 */
-export const getSpeechFormatLabel = (format?: string) =>
-  format === 'ogg_opus' ? 'OGG Opus' : (format || '').toUpperCase()
-
-/** 音频大小 */
-export const formatSpeechSize = (size?: number) => {
-  if (!size && size !== 0) {
-    return '-'
-  }
-  if (size < 1024) {
-    return `${size} B`
-  }
-  if (size < 1024 * 1024) {
-    return `${(size / 1024).toFixed(1)} KB`
-  }
-  return `${(size / 1024 / 1024).toFixed(2)} MB`
-}
-
-/** 语速：保留 2 位小数，去掉末尾的 0 */
-export const formatSpeechSpeed = (speed?: number) => `${Number((speed ?? 1).toFixed(2))}x`
-
-/** 音色名字：推荐音色显示名字，其它显示音色本身 */
-export const getSpeechVoiceLabel = (speech: SpeechVO) => {
-  const voices = SPEECH_PLATFORM_CONFIGS[speech.platform]?.voices || []
-  const voice = voices.find((item) => item.value === speech.voice)
-  return voice ? `${voice.name}（${voice.value}）` : speech.voice
+/** 音频格式的文件扩展名：ogg_opus 为 opus */
+function getSpeechFileExtension(format?: string) {
+  return format === 'ogg_opus' ? 'opus' : format || 'mp3'
 }
 
 /**
  * 下载音频：优先按文件名下载；音频地址跨域不允许读取时，在新窗口打开
  */
-export const downloadSpeech = async (speech: SpeechVO) => {
+export async function downloadSpeech(speech: AiSpeechRespVO) {
   if (!speech.audioUrl) {
     return
   }
@@ -189,6 +165,6 @@ export const downloadSpeech = async (speech: SpeechVO) => {
     document.body.removeChild(link)
     URL.revokeObjectURL(href)
   } catch {
-    window.open(speech.audioUrl, '_blank', 'noopener')
+    openSafeUrl(speech.audioUrl)
   }
 }

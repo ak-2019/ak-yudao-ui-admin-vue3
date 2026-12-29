@@ -1,0 +1,370 @@
+<script setup lang="ts">
+import type { FormInstance } from 'element-plus'
+
+import type { IotSceneRuleTrigger } from '@/api/iot/rule/scene'
+
+import { useVModel } from '@vueuse/core'
+
+import {
+  IoTDeviceStatusEnum,
+  IotRuleSceneTriggerConditionParameterOperatorEnum,
+  IotRuleSceneTriggerTypeEnum,
+  triggerTypeOptions
+} from '@/utils/constants'
+import { getTriggerTypeLabel, buildMainConditionRules } from '@/views/iot/utils'
+
+import JsonParamsInput from '../inputs/json-params-input.vue'
+import ValueInput from '../inputs/value-input.vue'
+import DeviceSelector from '../selectors/device-selector.vue'
+import OperatorSelector from '../selectors/operator-selector.vue'
+import ProductSelector from '../selectors/product-selector.vue'
+import PropertySelector from '../selectors/property-selector.vue'
+
+defineOptions({ name: 'MainConditionInnerConfig' })
+
+const props = defineProps<{
+  modelValue: IotSceneRuleTrigger // 触发器
+  triggerType: number // 触发器类型
+}>()
+const emit = defineEmits<{
+  'update:modelValue': [value: IotSceneRuleTrigger]
+  'trigger-type-change': [value: number]
+}>()
+
+const deviceStatusChangeOptions = [
+  {
+    label: IoTDeviceStatusEnum.ONLINE.label,
+    value: IoTDeviceStatusEnum.ONLINE.value
+  },
+  {
+    label: IoTDeviceStatusEnum.OFFLINE.label,
+    value: IoTDeviceStatusEnum.OFFLINE.value
+  }
+] // 设备状态变更选项（用于触发器配置）
+
+const condition = useVModel(props, 'modelValue', emit)
+const innerFormRef = ref<FormInstance>()
+const propertyType = ref('')
+const propertyConfig = ref<any>(null)
+
+const conditionRules = computed(() => buildMainConditionRules(props.triggerType)) // 按触发器类型生成的校验规则
+
+const isDevicePropertyTrigger = computed(
+  () =>
+    props.triggerType === IotRuleSceneTriggerTypeEnum.DEVICE_PROPERTY_POST ||
+    props.triggerType === IotRuleSceneTriggerTypeEnum.DEVICE_EVENT_POST ||
+    props.triggerType === IotRuleSceneTriggerTypeEnum.DEVICE_SERVICE_INVOKE
+)
+
+const isDeviceStatusTrigger = computed(
+  () => props.triggerType === IotRuleSceneTriggerTypeEnum.DEVICE_STATE_UPDATE
+)
+
+const needsOperatorSelector = computed(() => {
+  const noOperatorTriggerTypes = [
+    IotRuleSceneTriggerTypeEnum.DEVICE_SERVICE_INVOKE,
+    IotRuleSceneTriggerTypeEnum.DEVICE_EVENT_POST
+  ] as number[]
+  return !noOperatorTriggerTypes.includes(props.triggerType)
+}) // 是否需要操作符选择（服务调用和事件上报不需要操作符）
+
+const needsValueRequired = computed(
+  () => props.triggerType === IotRuleSceneTriggerTypeEnum.DEVICE_PROPERTY_POST
+) // 比较值是否必填（属性上报必填，事件/服务可选）
+
+const isWideValueColumn = computed(() => {
+  const wideColumnTriggerTypes = [
+    IotRuleSceneTriggerTypeEnum.DEVICE_SERVICE_INVOKE,
+    IotRuleSceneTriggerTypeEnum.DEVICE_EVENT_POST
+  ] as number[]
+  return wideColumnTriggerTypes.includes(props.triggerType)
+}) // 是否需要宽列布局（服务调用和事件上报不需要操作符列，所以值输入列更宽）
+
+const valueInputLabel = computed(() =>
+  props.triggerType === IotRuleSceneTriggerTypeEnum.DEVICE_SERVICE_INVOKE ? '服务参数' : '比较值'
+)
+
+const serviceConfig = computed(() => {
+  if (
+    propertyConfig.value &&
+    props.triggerType === IotRuleSceneTriggerTypeEnum.DEVICE_SERVICE_INVOKE
+  ) {
+    return {
+      service: {
+        name: propertyConfig.value.name || '服务',
+        inputParams: propertyConfig.value.inputParams || []
+      }
+    }
+  }
+  return undefined
+}) // 服务配置，用于 JsonParamsInput
+
+/** 设备状态触发器默认操作符为「等于」 */
+function ensureDeviceStatusDefaults() {
+  if (props.triggerType !== IotRuleSceneTriggerTypeEnum.DEVICE_STATE_UPDATE) {
+    return
+  }
+  if (!condition.value.operator) {
+    condition.value.operator = IotRuleSceneTriggerConditionParameterOperatorEnum.EQUALS.value
+  }
+}
+
+/** 更新条件字段 */
+function updateConditionField(field: keyof IotSceneRuleTrigger, value: any) {
+  Object.assign(condition.value, { [field]: value })
+  nextTick(() => {
+    innerFormRef.value?.validateField(field as string, () => undefined)
+  })
+}
+
+/** 处理触发器类型变化 */
+function handleTriggerTypeChange(type: number) {
+  emit('trigger-type-change', type)
+}
+
+/** 处理产品变化 */
+function handleProductChange() {
+  condition.value.deviceId = undefined
+  condition.value.identifier = ''
+  nextTick(() => {
+    innerFormRef.value?.clearValidate(['deviceId', 'identifier'])
+  })
+}
+
+/** 处理设备变化 */
+function handleDeviceChange() {
+  condition.value.identifier = ''
+  nextTick(() => {
+    innerFormRef.value?.clearValidate('identifier')
+  })
+}
+
+/** 处理属性变化 */
+function handlePropertyChange(propertyInfo: any) {
+  if (propertyInfo) {
+    propertyType.value = propertyInfo.type
+    propertyConfig.value = propertyInfo.config
+
+    if (
+      props.triggerType === IotRuleSceneTriggerTypeEnum.DEVICE_EVENT_POST ||
+      props.triggerType === IotRuleSceneTriggerTypeEnum.DEVICE_SERVICE_INVOKE
+    ) {
+      condition.value.operator = IotRuleSceneTriggerConditionParameterOperatorEnum.EQUALS.value
+    }
+  }
+}
+
+/** 校验主条件表单 */
+async function validate(): Promise<boolean> {
+  if (!innerFormRef.value || Object.keys(conditionRules.value).length === 0) {
+    return true
+  }
+  return innerFormRef.value.validate(() => undefined)
+}
+
+/** 清除校验状态 */
+function clearValidate() {
+  innerFormRef.value?.clearValidate()
+}
+
+watch(
+  () => props.triggerType,
+  () => {
+    ensureDeviceStatusDefaults()
+    nextTick(() => clearValidate())
+  },
+  { immediate: true }
+)
+
+/** 初始化 */
+onMounted(ensureDeviceStatusDefaults)
+
+defineExpose({ validate, clearValidate })
+</script>
+
+<template>
+  <ElForm
+    ref="innerFormRef"
+    :model="condition"
+    :rules="conditionRules"
+    label-width="110px"
+    class="space-y-16px"
+  >
+    <!-- 触发事件类型选择 -->
+    <ElFormItem label="触发事件类型" required>
+      <ElSelect
+        :model-value="triggerType"
+        @update:model-value="handleTriggerTypeChange"
+        placeholder="请选择触发事件类型"
+        class="w-full"
+      >
+        <ElOption
+          v-for="option in triggerTypeOptions"
+          :key="option.value"
+          :label="option.label"
+          :value="option.value"
+        />
+      </ElSelect>
+    </ElFormItem>
+
+    <!-- 设备属性条件配置 -->
+    <div v-if="isDevicePropertyTrigger" class="space-y-16px">
+      <!-- 产品设备选择 -->
+      <ElRow :gutter="16">
+        <ElCol :span="12">
+          <ElFormItem label="产品" prop="productId" required>
+            <ProductSelector
+              :model-value="condition.productId"
+              @update:model-value="(value) => updateConditionField('productId', value)"
+              @change="handleProductChange"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="设备" prop="deviceId" required>
+            <DeviceSelector
+              :model-value="condition.deviceId"
+              @update:model-value="(value) => updateConditionField('deviceId', value)"
+              :product-id="condition.productId"
+              @change="handleDeviceChange"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+
+      <!-- 属性配置 -->
+      <ElRow :gutter="16">
+        <!-- 属性/事件/服务选择 -->
+        <ElCol :span="6">
+          <ElFormItem label="监控项" prop="identifier" required>
+            <PropertySelector
+              :model-value="condition.identifier"
+              @update:model-value="(value) => updateConditionField('identifier', value)"
+              :trigger-type="triggerType"
+              :product-id="condition.productId"
+              :device-id="condition.deviceId"
+              @change="handlePropertyChange"
+            />
+          </ElFormItem>
+        </ElCol>
+
+        <!-- 操作符选择 - 服务调用和事件上报不需要操作符 -->
+        <ElCol v-if="needsOperatorSelector" :span="6">
+          <ElFormItem label="操作符" prop="operator" required>
+            <OperatorSelector
+              :model-value="condition.operator"
+              @update:model-value="(value) => updateConditionField('operator', value)"
+              :property-type="propertyType"
+            />
+          </ElFormItem>
+        </ElCol>
+
+        <!-- 值输入 -->
+        <ElCol :span="isWideValueColumn ? 18 : 12">
+          <ElFormItem :label="valueInputLabel" prop="value" :required="needsValueRequired">
+            <!-- 服务调用参数配置 -->
+            <JsonParamsInput
+              v-if="triggerType === IotRuleSceneTriggerTypeEnum.DEVICE_SERVICE_INVOKE"
+              v-model="condition.value"
+              type="service"
+              :config="serviceConfig"
+              placeholder="请输入 JSON 格式的服务参数"
+            />
+            <!-- 事件上报比较值：标量填裸值；结构体／数组填 JSON 整体相等；留空则事件发生即匹配 -->
+            <template v-else-if="triggerType === IotRuleSceneTriggerTypeEnum.DEVICE_EVENT_POST">
+              <ElInput
+                :model-value="condition.value"
+                @update:model-value="(value) => updateConditionField('value', value)"
+                placeholder="留空则事件发生即匹配"
+              />
+              <div class="text-12px text-[var(--el-text-color-secondary)] mt-4px leading-relaxed">
+                标量事件值填裸值（如
+                <code class="px-2px">normal</code>）；结构体／数组事件值填合法 JSON（如
+                <code class="px-2px">{"level":"high"}</code>）
+              </div>
+            </template>
+            <!-- 普通值输入 -->
+            <ValueInput
+              v-else
+              :model-value="condition.value"
+              @update:model-value="(value) => updateConditionField('value', value)"
+              :property-type="propertyType"
+              :operator="condition.operator"
+              :property-config="propertyConfig"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+    </div>
+
+    <!-- 设备状态条件配置 -->
+    <div v-else-if="isDeviceStatusTrigger" class="space-y-16px">
+      <!-- 设备状态触发器使用简化的配置 -->
+      <ElRow :gutter="16">
+        <ElCol :span="12">
+          <ElFormItem label="产品" prop="productId" required>
+            <ProductSelector
+              :model-value="condition.productId"
+              @update:model-value="(value) => updateConditionField('productId', value)"
+              @change="handleProductChange"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="设备" prop="deviceId" required>
+            <DeviceSelector
+              :model-value="condition.deviceId"
+              @update:model-value="(value) => updateConditionField('deviceId', value)"
+              :product-id="condition.productId"
+              @change="handleDeviceChange"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow :gutter="16">
+        <ElCol :span="6">
+          <ElFormItem label="操作符" prop="operator" required>
+            <ElSelect
+              :model-value="condition.operator"
+              @update:model-value="(value) => updateConditionField('operator', value)"
+              placeholder="请选择操作符"
+              class="w-full"
+            >
+              <ElOption
+                :label="IotRuleSceneTriggerConditionParameterOperatorEnum.EQUALS.name"
+                :value="IotRuleSceneTriggerConditionParameterOperatorEnum.EQUALS.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="6">
+          <ElFormItem label="参数" prop="value" required>
+            <ElSelect
+              :model-value="condition.value"
+              @update:model-value="(value) => updateConditionField('value', value)"
+              placeholder="请选择设备状态"
+              class="w-full"
+            >
+              <ElOption
+                v-for="option in deviceStatusChangeOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+    </div>
+
+    <!-- 其他触发类型的提示 -->
+    <div v-else class="text-center py-20px">
+      <p class="text-14px text-[var(--el-text-color-secondary)] mb-4px">
+        当前触发事件类型：{{ getTriggerTypeLabel(triggerType) }}
+      </p>
+      <p class="text-12px text-[var(--el-text-color-placeholder)]">
+        此触发类型暂不需要配置额外条件
+      </p>
+    </div>
+  </ElForm>
+</template>

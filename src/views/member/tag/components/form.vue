@@ -1,0 +1,98 @@
+<!-- 会员标签新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { MemberTagSaveReqVO } from '@/api/member/tag'
+
+import { createTag, getMemberTag, updateTag } from '@/api/member/tag'
+
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}会员标签`)
+const formLoading = ref(false)
+const defaultData: Partial<MemberTagSaveReqVO> = {
+  id: undefined,
+  name: undefined
+}
+const formData = ref<Partial<MemberTagSaveReqVO>>({ ...defaultData })
+const formRules = reactive<FormRules<MemberTagSaveReqVO>>({
+  name: [{ required: true, message: '标签名称不能为空', trigger: 'blur' }]
+})
+const formRef = ref<FormInstance>()
+
+/** 打开表单 */
+async function open(id?: number) {
+  dialogVisible.value = true
+  resetForm()
+  if (!id) {
+    return
+  }
+  formData.value.id = id
+  formLoading.value = true
+  try {
+    formData.value = await getMemberTag(id)
+  } catch (error) {
+    dialogVisible.value = false
+    throw error
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    const data = formData.value as MemberTagSaveReqVO
+    if (!formData.value.id) {
+      await createTag(data)
+    } else {
+      await updateTag(data)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = { ...defaultData }
+  formRef.value?.clearValidate()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :title="title">
+    <ElForm
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="100px"
+    >
+      <ElFormItem label="标签名称" prop="name">
+        <ElInput v-model="formData.name" placeholder="请输入标签名称" />
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

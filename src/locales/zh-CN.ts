@@ -2,13 +2,20 @@ export default {
   layout: {
     expandNavigation: '展开导航',
     collapseNavigation: '收起导航',
+    closeNavigation: '关闭导航菜单',
+    mainNavigation: '主导航',
     switchLanguage: '切换语言',
     toggleDarkMode: '切换暗黑模式',
+    switchLayout: '切换页面布局',
+    layoutTitle: '页面布局',
+    layoutHint: '选择后立即生效',
     enterFullscreen: '全屏',
     exitFullscreen: '退出全屏',
     menuSearch: '菜单搜索',
+    menuSearchPlaceholder: '请输入菜单内容',
     switchSize: '切换尺寸',
-    message: '站内信'
+    message: '站内信',
+    openChat: '打开即时通讯'
   },
   common: {
     inputText: '请输入',
@@ -58,6 +65,8 @@ export default {
     importMessage: '是否确认导入数据项？',
     createSuccess: '新增成功',
     updateSuccess: '修改成功',
+    saveSuccess: '保存成功',
+    operationSuccess: '操作成功',
     delMessage: '是否删除所选中数据？',
     delDataMessage: '是否删除数据？',
     delNoData: '请选择需要删除的数据',
@@ -155,7 +164,7 @@ export default {
     remember: '记住我',
     hasUser: '已有账号？去登录',
     forgetPassword: '忘记密码?',
-    tenantNamePlaceholder: '请输入租户名称',
+    tenantNamePlaceholder: '请选择租户',
     usernamePlaceholder: '请输入用户名',
     passwordPlaceholder: '请输入密码',
     codePlaceholder: '请输入验证码',
@@ -470,6 +479,7 @@ export default {
   cropper: {
     selectImage: '选择图片',
     uploadSuccess: '上传成功',
+    imageTooBig: '图片超限',
     modalTitle: '头像上传',
     okText: '确认并上传',
     btn_reset: '重置',

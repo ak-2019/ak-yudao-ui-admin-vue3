@@ -1,101 +1,38 @@
-<template>
-  <doc-alert title="【PMS】文档与协作" url="https://doc.iocoder.cn/pms/kb/document/" />
-
-  <ContentWrap>
-    <el-tabs v-model="activeType" @tab-change="handleTypeChange">
-      <el-tab-pane label="全部" name="all" />
-      <el-tab-pane label="知识库" name="1" />
-      <el-tab-pane label="文档" name="3" />
-      <el-tab-pane label="文件夹" name="2" />
-      <el-tab-pane label="文件" name="4" />
-    </el-tabs>
-    <!-- 列表 -->
-    <el-table v-loading="loading" :data="list" :show-overflow-tooltip="true">
-      <el-table-column label="名称" min-width="260">
-        <template #default="scope">
-          <el-link type="primary" @click="openItem(scope.row)">
-            <Icon class="mr-6px" :icon="getKnowledgeObjectIcon(scope.row.type)" />
-            {{ scope.row.name }}
-          </el-link>
-          <div v-if="scope.row.description" class="text-12px text-[var(--el-text-color-secondary)]">
-            {{ scope.row.description }}
-          </div>
-          <div
-            v-if="scope.row.fileType || scope.row.fileSize != null"
-            class="text-12px text-[var(--el-text-color-secondary)]"
-          >
-            <span v-if="scope.row.fileType">{{ scope.row.fileType.toUpperCase() }}</span>
-            <span v-if="scope.row.fileType && scope.row.fileSize != null"> · </span>
-            <span v-if="scope.row.fileSize != null">
-              {{ formatKnowledgeFileSize(scope.row.fileSize) }}
-            </span>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column label="类型" width="100">
-        <template #default="scope">{{ getKnowledgeObjectTypeName(scope.row.type) }}</template>
-      </el-table-column>
-      <el-table-column label="所属知识库" min-width="180" prop="libraryName" />
-      <el-table-column
-        :formatter="dateFormatter"
-        align="center"
-        label="内容更新时间"
-        prop="targetUpdateTime"
-        width="180"
-      />
-      <el-table-column
-        :formatter="dateFormatter"
-        align="center"
-        label="关注时间"
-        prop="createTime"
-        width="180"
-      />
-      <el-table-column align="center" fixed="right" label="是否关注" width="100">
-        <template #default="scope">
-          <el-switch :model-value="true" @change="handleCancelFavorite(scope.row)" />
-        </template>
-      </el-table-column>
-    </el-table>
-    <!-- 分页 -->
-    <Pagination
-      v-model:limit="queryParams.pageSize"
-      v-model:page="queryParams.pageNo"
-      :total="total"
-      @pagination="getList"
-    />
-  </ContentWrap>
-</template>
-
+<!-- 知识库关注列表页 -->
 <script lang="ts" setup>
-import * as KnowledgeFavoriteApi from '@/api/pms/kb/interaction/favorite'
-import { dateFormatter } from '@/utils/formatTime'
-import { PmsKnowledgeObjectType } from '@/views/pms/kb/utils/constants'
-import {
-  formatKnowledgeFileSize,
-  getKnowledgeObjectIcon,
-  getKnowledgeObjectTypeName
-} from '@/views/pms/kb/utils/format'
+import type { PmsKnowledgeFavoritePageReqVO } from '@/api/pms/kb/interaction/favorite'
+import type { PmsKnowledgeInteractionItemRespVO } from '@/api/pms/kb/interaction/types'
 
-// TODO DONE @AI：该页面实际调用 `/pms/kb/favorite` 接口并展示用户关注内容，已统一命名为 favorite。
+import {
+  deleteKnowledgeFavorite,
+  getKnowledgeFavoritePage
+} from '@/api/pms/kb/interaction/favorite'
+import { dateTimeColumnFormatter } from '@/utils/date'
+import { DICT_TYPE, PmsKnowledgeObjectType } from '@/utils/constants'
+import { getDictLabel } from '@/utils/dict'
+import { formatFileSize } from '@/utils/file'
+import { getKnowledgeObjectIcon } from '@/views/pms/kb/utils'
+
 defineOptions({ name: 'PmsKnowledgeFavorite' })
 
-const message = useMessage() // 消息弹窗
-const router = useRouter() // 路由
-const loading = ref(false) // 数据加载中
-const activeType = ref('all') // 当前对象类型
-const list = ref<KnowledgeFavoriteApi.PmsKnowledgeInteractionItemVO[]>([]) // 关注列表
-const total = ref(0) // 数据总数
-const queryParams = reactive({
+const message = useMessage()
+const router = useRouter()
+
+const loading = ref(false)
+const activeType = ref('all')
+const list = ref<PmsKnowledgeInteractionItemRespVO[]>([])
+const total = ref(0)
+const queryParams = reactive<PmsKnowledgeFavoritePageReqVO>({
   pageNo: 1,
   pageSize: 10,
-  type: undefined as number | undefined
-}) // 查询参数
+  type: undefined
+})
 
-/** 查询列表 */
-async function getList() {
+/** 刷新列表 */
+async function handleRefresh() {
   loading.value = true
   try {
-    const data = await KnowledgeFavoriteApi.getKnowledgeFavoritePage(queryParams)
+    const data = await getKnowledgeFavoritePage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -107,37 +44,112 @@ async function getList() {
 function handleTypeChange(name: string | number) {
   queryParams.type = name === 'all' ? undefined : Number(name)
   queryParams.pageNo = 1
-  getList()
+  handleRefresh()
 }
 
 /** 打开内容详情 */
-function openItem(item: KnowledgeFavoriteApi.PmsKnowledgeInteractionItemVO) {
+function openItem(item: PmsKnowledgeInteractionItemRespVO) {
   if (item.type === PmsKnowledgeObjectType.LIBRARY) {
-    router.push(`/pms/kb/library/${item.libraryId}`)
+    router.push({ name: 'PmsKnowledgeLibraryDetail', params: { libraryId: item.libraryId } })
     return
   }
   if (item.documentId) {
-    router.push(`/pms/kb/library/${item.libraryId}/document/${item.documentId}`)
+    router.push({
+      name: 'PmsKnowledgeDocumentDetail',
+      params: { libraryId: item.libraryId, documentId: item.documentId }
+    })
     return
   }
-  router.push(`/pms/kb/library/${item.libraryId}/folder/${item.folderId}`)
+  router.push({
+    name: 'PmsKnowledgeFolderDetail',
+    params: { libraryId: item.libraryId, folderId: item.folderId }
+  })
 }
 
 /** 取消关注 */
-async function handleCancelFavorite(item: KnowledgeFavoriteApi.PmsKnowledgeInteractionItemVO) {
+async function handleCancelFavorite(item: PmsKnowledgeInteractionItemRespVO) {
   try {
-    // 取消关注的二次确认
     await message.confirm(`确认取消关注“${item.name}”吗？`)
-    // 发起取消关注
-    await KnowledgeFavoriteApi.deleteKnowledgeFavorite(item.type, item.entityId)
-    message.success('已取消关注')
-    // 刷新列表
-    await getList()
-  } catch {}
+  } catch {
+    return
+  }
+  // 发起取消关注
+  await deleteKnowledgeFavorite(item.type, item.entityId)
+  message.success('已取消关注')
+  // 刷新列表
+  await handleRefresh()
 }
 
 /** 初始化 */
-onMounted(() => {
-  getList()
-})
+onMounted(handleRefresh)
 </script>
+
+<template>
+  <DocAlert title="【PMS】文档与协作" url="https://doc.iocoder.cn/pms/kb/document/" />
+
+  <ContentWrap>
+    <ElTabs v-model="activeType" @tab-change="handleTypeChange">
+      <ElTabPane label="全部" name="all" />
+      <ElTabPane label="知识库" name="1" />
+      <ElTabPane label="文档" name="3" />
+      <ElTabPane label="文件夹" name="2" />
+      <ElTabPane label="文件" name="4" />
+    </ElTabs>
+    <!-- 列表 -->
+    <ElTable v-loading="loading" :data="list" :show-overflow-tooltip="true">
+      <ElTableColumn label="名称" min-width="260">
+        <template #default="scope">
+          <ElLink type="primary" @click="openItem(scope.row)">
+            <Icon class="mr-6px" :icon="getKnowledgeObjectIcon(scope.row.type)" />
+            {{ scope.row.name }}
+          </ElLink>
+          <div v-if="scope.row.description" class="text-12px text-[var(--el-text-color-secondary)]">
+            {{ scope.row.description }}
+          </div>
+          <div
+            v-if="scope.row.fileType || scope.row.fileSize != null"
+            class="text-12px text-[var(--el-text-color-secondary)]"
+          >
+            <span v-if="scope.row.fileType">{{ scope.row.fileType.toUpperCase() }}</span>
+            <span v-if="scope.row.fileType && scope.row.fileSize != null"> · </span>
+            <span v-if="scope.row.fileSize != null">
+              {{ formatFileSize(scope.row.fileSize) }}
+            </span>
+          </div>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="类型" width="100">
+        <template #default="scope">
+          {{ getDictLabel(DICT_TYPE.PMS_KNOWLEDGE_OBJECT_TYPE, scope.row.type) }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="所属知识库" min-width="180" prop="libraryName" />
+      <ElTableColumn
+        :formatter="dateTimeColumnFormatter"
+        align="center"
+        label="内容更新时间"
+        prop="targetUpdateTime"
+        width="180"
+      />
+      <ElTableColumn
+        :formatter="dateTimeColumnFormatter"
+        align="center"
+        label="关注时间"
+        prop="createTime"
+        width="180"
+      />
+      <ElTableColumn align="center" fixed="right" label="是否关注" width="100">
+        <template #default="scope">
+          <ElSwitch :model-value="true" @change="handleCancelFavorite(scope.row)" />
+        </template>
+      </ElTableColumn>
+    </ElTable>
+    <!-- 分页 -->
+    <Pagination
+      v-model:limit="queryParams.pageSize"
+      v-model:page="queryParams.pageNo"
+      :total="total"
+      @pagination="handleRefresh"
+    />
+  </ContentWrap>
+</template>

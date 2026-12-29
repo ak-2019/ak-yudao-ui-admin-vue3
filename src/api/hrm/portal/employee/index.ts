@@ -1,7 +1,7 @@
 import request from '@/config/axios'
 
-// HRM 员工端员工档案 VO
-export interface HrmPortalEmployeeVO {
+/** HRM 员工端员工档案 VO */
+export interface HrmPortalEmployeeRespVO {
   id: number // 员工档案编号
   name?: string // 员工姓名
   avatar?: string // 员工头像
@@ -14,7 +14,7 @@ export interface HrmPortalEmployeeVO {
   sex?: number // 性别
   email?: string // 邮箱
   nativePlace?: string // 籍贯
-  birthday?: number // 出生日期
+  birthday?: Date // 出生日期
   age?: number // 年龄
   address?: string // 户籍地址
   highestEducation?: number // 最高学历
@@ -39,7 +39,7 @@ export interface HrmPortalEmployeeVO {
   companyAge?: number // 司龄，单位年
 }
 
-// HRM 员工端员工档案更新 Request VO
+/** HRM 员工端员工档案更新 Request VO */
 export interface HrmPortalEmployeeUpdateReqVO {
   name?: string // 员工姓名
   mobile?: string // 手机号
@@ -50,24 +50,24 @@ export interface HrmPortalEmployeeUpdateReqVO {
   sex?: number // 性别
   email?: string // 邮箱
   nativePlace?: string // 籍贯
-  birthday?: number // 出生日期
+  birthday?: Date // 出生日期
   address?: string // 户籍地址
   highestEducation?: number // 最高学历
 }
 
-// 获得当前账号的员工绑定状态
+/** 获得当前账号的员工绑定状态 */
 export const getEmployeeBindStatus = async () => {
   return await request.get<boolean>({
     url: '/hrm/portal/employee/get-bind-status'
   })
 }
 
-// 获得当前员工档案
+/** 查询当前员工档案 */
 export const getEmployee = async () => {
-  return await request.get<HrmPortalEmployeeVO>({ url: '/hrm/portal/employee/get' })
+  return await request.get<HrmPortalEmployeeRespVO>({ url: '/hrm/portal/employee/get' })
 }
 
-// 修改当前员工档案
+/** 更新当前员工档案 */
 export const updateEmployee = async (data: HrmPortalEmployeeUpdateReqVO) => {
   return await request.put<boolean>({ url: '/hrm/portal/employee/update', data })
 }

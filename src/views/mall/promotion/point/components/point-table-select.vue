@@ -1,0 +1,297 @@
+<script lang="ts" setup>
+import type { PointActivityRespVO } from '@/api/mall/promotion/point'
+
+import { CHANGE_EVENT } from 'element-plus'
+
+import { getPointActivityPage } from '@/api/mall/promotion/point'
+import { DICT_TYPE } from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+import { fenToYuanFormatter } from '@/utils'
+import { dateTimeColumnFormatter } from '@/utils/date'
+
+/**
+ * 活动表格选择对话框
+ * 1. 单选模式：
+ *    1.1 点击表格左侧的单选框时，结束选择，并关闭对话框
+ *    1.2 再次打开时，保持选中状态
+ * 2. 多选模式：
+ *    2.1 点击表格左侧的多选框时，记录选中的活动
+ *    2.2 切换分页时，保持活动的选中状态
+ *    2.3 点击右下角的确定按钮时，结束选择，关闭对话框
+ *    2.4 再次打开时，保持选中状态
+ */
+defineOptions({ name: 'PointTableSelect' })
+
+const emits = defineEmits<{
+  (e: typeof CHANGE_EVENT, v: PointActivityRespVO | PointActivityRespVO[] | any): void
+}>() // 确认选择时的触发事件
+
+withDefaults(
+  defineProps<{
+    multiple?: boolean // 多选模式
+  }>(),
+  {
+    multiple: false
+  }
+)
+
+const total = ref(0)
+const list = ref<PointActivityRespVO[]>([])
+const loading = ref(false)
+const dialogVisible = ref(false)
+const queryParams = ref({
+  pageNo: 1,
+  pageSize: 10,
+  status: undefined
+})
+const getRedeemedQuantity = computed(() => (row: any) => (row.totalStock || 0) - (row.stock || 0))
+
+/** 打开弹窗 */
+function open(pointList?: PointActivityRespVO[]) {
+  // 重置
+  checkedActivities.value = []
+  checkedStatus.value = {}
+  isCheckAll.value = false
+  isIndeterminate.value = false
+
+  // 处理已选中
+  if (pointList && pointList.length > 0) {
+    checkedActivities.value = [...pointList]
+    checkedStatus.value = Object.fromEntries(pointList.map((activityVO) => [activityVO.id, true]))
+  }
+
+  dialogVisible.value = true
+  handleReset()
+}
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    const data = await getPointActivityPage(queryParams.value)
+    list.value = data.list
+    total.value = data.total
+    // checkbox绑定undefined会有问题，需要给一个bool值
+    list.value.forEach(
+      (activityVO) =>
+        (checkedStatus.value[activityVO.id] = checkedStatus.value[activityVO.id] || false)
+    )
+    // 计算全选框状态
+    calculateIsCheckAll()
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 搜索列表 */
+function handleQuery() {
+  queryParams.value.pageNo = 1
+  handleRefresh()
+}
+
+/** 重置搜索条件 */
+function handleReset() {
+  queryParams.value = {
+    pageNo: 1,
+    pageSize: 10,
+    status: undefined
+  }
+  handleRefresh()
+}
+
+const isCheckAll = ref(false)
+const isIndeterminate = ref(false) // 全选框是否处于中间状态：不是全部选中 && 任意一个选中
+const checkedActivities = ref<PointActivityRespVO[]>([])
+const checkedStatus = ref<Record<string, boolean>>({}) // 选中状态：key为活动ID，value为是否选中
+
+const selectedActivityId = ref()
+/** 单选中时触发 */
+function handleSingleSelected(pointActivityVO: PointActivityRespVO) {
+  emits(CHANGE_EVENT, pointActivityVO)
+  // 关闭弹窗
+  dialogVisible.value = false
+  // 记住上次选择的ID
+  selectedActivityId.value = pointActivityVO.id
+}
+
+/** 多选完成 */
+function handleEmitChange() {
+  // 关闭弹窗
+  dialogVisible.value = false
+  emits(CHANGE_EVENT, [...checkedActivities.value])
+}
+
+/** 全选/全不选 */
+function handleCheckAll(checked: boolean) {
+  isCheckAll.value = checked
+  isIndeterminate.value = false
+
+  list.value.forEach((pointActivity) => handleCheckOne(checked, pointActivity, false))
+}
+
+/**
+ * 选中一行
+ * @param checked 是否选中
+ * @param pointActivity 活动
+ * @param isCalcCheckAll 是否计算全选
+ */
+function handleCheckOne(
+  checked: boolean,
+  pointActivity: PointActivityRespVO,
+  isCalcCheckAll: boolean
+) {
+  if (checked) {
+    checkedActivities.value.push(pointActivity)
+    checkedStatus.value[pointActivity.id] = true
+  } else {
+    const index = findCheckedIndex(pointActivity)
+    if (index > -1) {
+      checkedActivities.value.splice(index, 1)
+      checkedStatus.value[pointActivity.id] = false
+      isCheckAll.value = false
+    }
+  }
+
+  // 计算全选框状态
+  if (isCalcCheckAll) {
+    calculateIsCheckAll()
+  }
+}
+
+/** 查找活动在已选中活动列表中的索引 */
+function findCheckedIndex(activityVO: PointActivityRespVO) {
+  return checkedActivities.value.findIndex((item) => item.id === activityVO.id)
+}
+
+/** 计算全选框状态 */
+function calculateIsCheckAll() {
+  isCheckAll.value = list.value.every((activityVO) => checkedStatus.value[activityVO.id])
+  // 计算中间状态：不是全部选中 && 任意一个选中
+  isIndeterminate.value =
+    !isCheckAll.value && list.value.some((activityVO) => checkedStatus.value[activityVO.id])
+}
+
+/** 供父组件打开选择器 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :appendToBody="true" title="选择活动" width="70%">
+    <ContentWrap>
+      <!-- 搜索 -->
+      <ElForm
+        ref="queryFormRef"
+        :inline="true"
+        :model="queryParams"
+        class="-mb-15px"
+        label-width="68px"
+      >
+        <ElFormItem label="活动状态" prop="status">
+          <ElSelect
+            v-model="queryParams.status"
+            class="!w-240px"
+            clearable
+            placeholder="请选择活动状态"
+          >
+            <ElOption
+              v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
+              :key="dict.value"
+              :label="dict.label"
+              :value="dict.value"
+            />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem>
+          <ElButton @click="handleQuery">
+            <Icon class="mr-5px" icon="ep:search" />
+            搜索
+          </ElButton>
+          <ElButton @click="handleReset">
+            <Icon class="mr-5px" icon="ep:refresh" />
+            重置
+          </ElButton>
+        </ElFormItem>
+      </ElForm>
+      <ElTable v-loading="loading" :data="list" show-overflow-tooltip>
+        <!-- 1. 多选模式（不能使用type="selection"，Element会忽略Header插槽） -->
+        <ElTableColumn v-if="multiple" width="55">
+          <template #header>
+            <ElCheckbox
+              v-model="isCheckAll"
+              :indeterminate="isIndeterminate"
+              @change="handleCheckAll"
+            />
+          </template>
+          <template #default="{ row }">
+            <ElCheckbox
+              v-model="checkedStatus[row.id]"
+              @change="(checked: boolean) => handleCheckOne(checked, row, true)"
+            />
+          </template>
+        </ElTableColumn>
+        <!-- 2. 单选模式 -->
+        <ElTableColumn v-else label="#" width="55">
+          <template #default="{ row }">
+            <ElRadio
+              v-model="selectedActivityId"
+              :value="row.id"
+              @change="handleSingleSelected(row)"
+            >
+              <!-- 空格不能省略，是为了让单选框不显示label，如果不指定label不会有选中的效果 -->
+              &nbsp;
+            </ElRadio>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="活动编号" min-width="80" prop="id" />
+        <ElTableColumn label="商品图片" min-width="80" prop="spuName">
+          <template #default="scope">
+            <ElImage
+              :preview-src-list="[scope.row.picUrl]"
+              :src="scope.row.picUrl"
+              class="h-40px w-40px"
+              preview-teleported
+            />
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="商品标题" min-width="300" prop="spuName" />
+        <ElTableColumn
+          :formatter="fenToYuanFormatter"
+          label="原价"
+          min-width="100"
+          prop="marketPrice"
+        />
+        <ElTableColumn label="原价" min-width="100" prop="marketPrice" />
+        <ElTableColumn align="center" label="活动状态" min-width="100" prop="status">
+          <template #default="scope">
+            <DictTag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
+          </template>
+        </ElTableColumn>
+        <ElTableColumn align="center" label="库存" min-width="80" prop="stock" />
+        <ElTableColumn align="center" label="总库存" min-width="80" prop="totalStock" />
+        <ElTableColumn align="center" label="已兑换数量" min-width="100" prop="redeemedQuantity">
+          <template #default="{ row }">
+            {{ getRedeemedQuantity(row) }}
+          </template>
+        </ElTableColumn>
+        <ElTableColumn
+          :formatter="dateTimeColumnFormatter"
+          align="center"
+          label="创建时间"
+          prop="createTime"
+          width="180px"
+        />
+      </ElTable>
+      <!-- 分页 -->
+      <Pagination
+        v-model:limit="queryParams.pageSize"
+        v-model:page="queryParams.pageNo"
+        :total="total"
+        @pagination="handleRefresh"
+      />
+    </ContentWrap>
+    <template v-if="multiple" #footer>
+      <ElButton type="primary" @click="handleEmitChange">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

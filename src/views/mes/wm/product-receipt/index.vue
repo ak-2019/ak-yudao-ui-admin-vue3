@@ -1,0 +1,276 @@
+<!-- 产品入库单列表页 -->
+<script lang="ts" setup>
+import type { FormInstance } from 'element-plus'
+
+import type {
+  MesWmProductReceiptPageReqVO,
+  MesWmProductReceiptRespVO
+} from '@/api/mes/wm/product-receipt'
+
+import {
+  cancelProductReceipt,
+  deleteProductReceipt,
+  exportProductReceipt,
+  getProductReceiptPage
+} from '@/api/mes/wm/product-receipt'
+import { DICT_TYPE, MesWmProductReceiptStatusEnum } from '@/utils/constants'
+import download from '@/utils/download'
+import { dateColumnFormatter } from '@/utils/date'
+import { MdItemSelect } from '@/views/mes/md/item/components'
+import { ProWorkOrderSelect } from '@/views/mes/pro/work-order/components'
+
+import ProductReceiptForm from './modules/form.vue'
+
+defineOptions({ name: 'MesWmProductReceipt' })
+
+const message = useMessage()
+
+const loading = ref(true)
+const list = ref<MesWmProductReceiptRespVO[]>([])
+const total = ref(0)
+const exportLoading = ref(false)
+const queryParams = reactive<MesWmProductReceiptPageReqVO>({
+  pageNo: 1,
+  pageSize: 10,
+  code: undefined,
+  name: undefined,
+  workOrderId: undefined,
+  itemId: undefined
+})
+const queryFormRef = ref<FormInstance>()
+const formRef = ref<InstanceType<typeof ProductReceiptForm>>()
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    const data = await getProductReceiptPage(queryParams)
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 搜索列表 */
+function handleQuery() {
+  queryParams.pageNo = 1
+  handleRefresh()
+}
+
+/** 重置搜索条件 */
+function handleReset() {
+  queryFormRef.value?.resetFields()
+  handleQuery()
+}
+
+/** 新增、编辑或查看产品入库单 */
+function handleForm(type: string, id?: number) {
+  formRef.value?.open(type, id)
+}
+
+/** 取消产品入库单 */
+async function handleCancel(id: number) {
+  try {
+    await message.confirm('确认取消该产品入库单？取消后不可恢复。')
+  } catch {
+    return
+  }
+  await cancelProductReceipt(id)
+  message.success('取消成功')
+  await handleRefresh()
+}
+
+/** 删除产品入库单 */
+async function handleDelete(id: number) {
+  try {
+    await message.delConfirm()
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteProductReceipt(id)
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
+}
+
+/** 导出产品入库单 */
+async function handleExport() {
+  try {
+    await message.exportConfirm()
+  } catch {
+    return
+  }
+  // 发起导出
+  exportLoading.value = true
+  try {
+    const data = await exportProductReceipt(queryParams)
+    download.excel(data, '产品入库单.xls')
+  } finally {
+    exportLoading.value = false
+  }
+}
+
+/** 初始化 */
+onMounted(handleRefresh)
+</script>
+
+<template>
+  <DocAlert title="【仓库】产品产出、产品入库" url="https://doc.iocoder.cn/mes/wm/product-in/" />
+
+  <!-- 搜索 -->
+  <ContentWrap>
+    <ElForm
+      class="-mb-15px"
+      :model="queryParams"
+      ref="queryFormRef"
+      :inline="true"
+      label-width="100px"
+    >
+      <ElFormItem label="入库单编号" prop="code">
+        <ElInput
+          v-model="queryParams.code"
+          placeholder="请输入入库单编号"
+          clearable
+          @keyup.enter="handleQuery"
+          class="!w-240px"
+        />
+      </ElFormItem>
+      <ElFormItem label="入库单名称" prop="name">
+        <ElInput
+          v-model="queryParams.name"
+          placeholder="请输入入库单名称"
+          clearable
+          @keyup.enter="handleQuery"
+          class="!w-240px"
+        />
+      </ElFormItem>
+      <ElFormItem label="生产工单" prop="workOrderId">
+        <ProWorkOrderSelect v-model="queryParams.workOrderId" class="!w-240px" />
+      </ElFormItem>
+      <ElFormItem label="产品物料" prop="itemId">
+        <MdItemSelect v-model="queryParams.itemId" class="!w-240px" />
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</ElButton>
+        <ElButton @click="handleReset"><Icon icon="ep:refresh" class="mr-5px" /> 重置</ElButton>
+        <ElButton
+          type="primary"
+          plain
+          @click="handleForm('create')"
+          v-hasPermi="['mes:wm-product-receipt:create']"
+        >
+          <Icon icon="ep:plus" class="mr-5px" /> 新增
+        </ElButton>
+        <ElButton
+          type="success"
+          plain
+          @click="handleExport"
+          :loading="exportLoading"
+          v-hasPermi="['mes:wm-product-receipt:export']"
+        >
+          <Icon icon="ep:download" class="mr-5px" /> 导出
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
+  </ContentWrap>
+
+  <!-- 列表 -->
+  <ContentWrap>
+    <ElTable v-loading="loading" :data="list" :stripe="true" :show-overflow-tooltip="true">
+      <ElTableColumn label="入库单编号" align="center" prop="code" min-width="160">
+        <template #default="scope">
+          <ElButton link type="primary" @click="handleForm('detail', scope.row.id)">
+            {{ scope.row.code }}
+          </ElButton>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="入库单名称" align="center" prop="name" min-width="150" />
+      <ElTableColumn label="生产工单" align="center" prop="workOrderCode" min-width="140" />
+      <ElTableColumn label="产品物料编码" align="center" prop="itemCode" min-width="120" />
+      <ElTableColumn label="产品物料名称" align="center" prop="itemName" min-width="150" />
+      <ElTableColumn label="规格型号" align="center" prop="specification" min-width="120" />
+      <ElTableColumn label="计量单位" align="center" prop="unitMeasureName" min-width="100" />
+      <ElTableColumn
+        label="入库日期"
+        align="center"
+        prop="receiptDate"
+        :formatter="dateColumnFormatter"
+        width="180px"
+      />
+      <ElTableColumn label="单据状态" align="center" prop="status" min-width="110">
+        <template #default="scope">
+          <DictTag :type="DICT_TYPE.MES_WM_PRODUCT_RECEIPT_STATUS" :value="scope.row.status" />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="操作" align="center" width="240" fixed="right">
+        <template #default="scope">
+          <!-- 草稿：编辑、删除 -->
+          <ElButton
+            link
+            type="primary"
+            @click="handleForm('update', scope.row.id)"
+            v-hasPermi="['mes:wm-product-receipt:update']"
+            v-if="scope.row.status === MesWmProductReceiptStatusEnum.PREPARE"
+          >
+            编辑
+          </ElButton>
+          <ElButton
+            link
+            type="danger"
+            @click="handleDelete(scope.row.id)"
+            v-hasPermi="['mes:wm-product-receipt:delete']"
+            v-if="scope.row.status === MesWmProductReceiptStatusEnum.PREPARE"
+          >
+            删除
+          </ElButton>
+          <!-- 待上架：执行上架、取消 -->
+          <ElButton
+            link
+            type="success"
+            @click="handleForm('stock', scope.row.id)"
+            v-hasPermi="['mes:wm-product-receipt:update']"
+            v-if="scope.row.status === MesWmProductReceiptStatusEnum.APPROVING"
+          >
+            执行上架
+          </ElButton>
+          <!-- 待执行入库：执行入库、取消 -->
+          <ElButton
+            link
+            type="success"
+            @click="handleForm('finish', scope.row.id)"
+            v-hasPermi="['mes:wm-product-receipt:finish']"
+            v-if="scope.row.status === MesWmProductReceiptStatusEnum.APPROVED"
+          >
+            执行入库
+          </ElButton>
+          <ElButton
+            link
+            type="danger"
+            @click="handleCancel(scope.row.id)"
+            v-hasPermi="['mes:wm-product-receipt:update']"
+            v-if="
+              [
+                MesWmProductReceiptStatusEnum.APPROVING,
+                MesWmProductReceiptStatusEnum.APPROVED
+              ].includes(scope.row.status)
+            "
+          >
+            取消
+          </ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+    <!-- 分页 -->
+    <Pagination
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      @pagination="handleRefresh"
+    />
+  </ContentWrap>
+
+  <!-- 表单弹窗 -->
+  <ProductReceiptForm ref="formRef" @success="handleRefresh" />
+</template>

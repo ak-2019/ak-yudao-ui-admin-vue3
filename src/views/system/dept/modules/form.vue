@@ -1,0 +1,169 @@
+<!-- 部门新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { DeptSaveReqVO } from '@/api/system/dept'
+
+import { createDept, getDept, getSimpleDeptList, updateDept } from '@/api/system/dept'
+import { EMAIL_REGEX, MOBILE_REGEX } from '@/utils'
+import { DICT_TYPE, CommonStatusEnum } from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+import { defaultProps, handleTree } from '@/utils/tree'
+import { UserSelect } from '@/views/system/user/components'
+
+defineOptions({ name: 'SystemDeptForm' })
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}部门`)
+const formLoading = ref(false)
+const defaultData: Partial<DeptSaveReqVO> = {
+  parentId: undefined,
+  name: '',
+  sort: undefined,
+  leaderUserId: undefined,
+  phone: undefined,
+  email: undefined,
+  status: CommonStatusEnum.ENABLE
+}
+const formData = ref<Partial<DeptSaveReqVO>>({ ...defaultData })
+const formRules = reactive<FormRules<DeptSaveReqVO>>({
+  parentId: [{ required: true, message: '上级部门不能为空', trigger: 'change' }],
+  name: [
+    { required: true, message: '部门名称不能为空', trigger: 'blur' },
+    { max: 30, message: '部门名称长度不能超过 30 个字符', trigger: 'blur' }
+  ],
+  sort: [{ required: true, message: '显示顺序不能为空', trigger: 'blur' }],
+  email: [{ pattern: EMAIL_REGEX, message: '请输入正确的邮箱地址', trigger: ['blur', 'change'] }],
+  phone: [{ pattern: MOBILE_REGEX, message: '请输入正确的手机号码', trigger: 'blur' }],
+  status: [{ required: true, message: '状态不能为空', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>()
+const deptTree = ref<Tree[]>([]) // 上级部门选项
+
+/** 打开表单 */
+async function open(id?: number, parentId?: number) {
+  resetForm()
+  dialogVisible.value = true
+  formLoading.value = true
+  try {
+    if (id) {
+      formData.value.id = id
+      formData.value = await getDept(id)
+    } else if (parentId !== undefined) {
+      // 新增下级时，预设上级部门
+      formData.value.parentId = parentId
+    }
+    // 加载部门树
+    await loadDeptTree()
+  } catch (error) {
+    dialogVisible.value = false
+    throw error
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 加载部门树 */
+async function loadDeptTree() {
+  const data = await getSimpleDeptList()
+  if (data.length === 0 || data.some((dept) => dept.parentId === 0)) {
+    deptTree.value = [{ id: 0, name: '顶级部门', children: handleTree(data) }]
+  } else {
+    deptTree.value = handleTree(data)
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    const data = formData.value as DeptSaveReqVO
+    if (data.id) {
+      await updateDept(data)
+    } else {
+      await createDept(data)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = { ...defaultData }
+  formRef.value?.clearValidate()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :title="title">
+    <ElForm
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="80px"
+    >
+      <ElFormItem label="上级部门" prop="parentId">
+        <ElTreeSelect
+          v-model="formData.parentId"
+          :data="deptTree"
+          :props="defaultProps"
+          check-strictly
+          default-expand-all
+          placeholder="请选择上级部门"
+        />
+      </ElFormItem>
+      <ElFormItem label="部门名称" prop="name">
+        <ElInput v-model="formData.name" placeholder="请输入部门名称" />
+      </ElFormItem>
+      <ElFormItem label="显示顺序" prop="sort">
+        <ElInputNumber
+          v-model="formData.sort"
+          :min="0"
+          controls-position="right"
+          placeholder="请输入显示顺序"
+        />
+      </ElFormItem>
+      <ElFormItem label="负责人" prop="leaderUserId">
+        <UserSelect v-model="formData.leaderUserId" placeholder="请选择负责人" />
+      </ElFormItem>
+      <ElFormItem label="联系电话" prop="phone">
+        <ElInput v-model="formData.phone" maxlength="11" placeholder="请输入联系电话" />
+      </ElFormItem>
+      <ElFormItem label="邮箱" prop="email">
+        <ElInput v-model="formData.email" maxlength="50" placeholder="请输入邮箱" />
+      </ElFormItem>
+      <ElFormItem label="状态" prop="status">
+        <ElSelect v-model="formData.status" clearable placeholder="请选择状态">
+          <ElOption
+            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

@@ -1,89 +1,25 @@
-<template>
-  <!-- 搜索工作栏 -->
-  <ContentWrap>
-    <el-form class="-mb-15px" ref="queryForm" :inline="true" label-width="68px">
-      <el-form-item label="公众号" prop="accountId">
-        <WxAccountSelect @change="onAccountChanged" />
-      </el-form-item>
-      <el-form-item label="时间范围" prop="dateRange">
-        <el-date-picker
-          v-model="dateRange"
-          type="daterange"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
-          @change="getSummary"
-          class="!w-240px"
-        />
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <!-- 图表 -->
-  <ContentWrap>
-    <el-row>
-      <el-col :span="12" class="card-box">
-        <el-card>
-          <template #header>
-            <div>
-              <span>用户增减数据</span>
-            </div>
-          </template>
-          <Echart :options="userSummaryOption" :height="420" />
-        </el-card>
-      </el-col>
-      <el-col :span="12" class="card-box">
-        <el-card>
-          <template #header>
-            <div>
-              <span>累计用户数据</span>
-            </div>
-          </template>
-          <Echart :options="userCumulateOption" :height="420" />
-        </el-card>
-      </el-col>
-      <el-col :span="12" class="card-box">
-        <el-card>
-          <template #header>
-            <div>
-              <span>消息概况数据</span>
-            </div>
-          </template>
-          <Echart :options="upstreamMessageOption" :height="420" />
-        </el-card>
-      </el-col>
-      <el-col :span="12" class="card-box">
-        <el-card>
-          <template #header>
-            <div>
-              <span>接口分析数据</span>
-            </div>
-          </template>
-          <Echart :options="interfaceSummaryOption" :height="420" />
-        </el-card>
-      </el-col>
-    </el-row>
-  </ContentWrap>
-</template>
-
+<!-- 公众号统计页 -->
 <script lang="ts" setup>
-import { formatDate, addTime, betweenDay, beginOfDay, endOfDay } from '@/utils/formatTime'
-import * as StatisticsApi from '@/api/mp/statistics'
-import WxAccountSelect from '@/views/mp/components/wx-account-select'
+import {
+  getInterfaceSummary,
+  getUpstreamMessage,
+  getUserCumulate,
+  getUserSummary
+} from '@/api/mp/statistics'
+import { formatDate, formatDateTime, addTime, beginOfDay, betweenDay, endOfDay } from '@/utils/date'
+import { MpAccountSelect } from '@/views/mp/account/components'
 
 defineOptions({ name: 'MpStatistics' })
 
-const message = useMessage() // 消息弹窗
+const message = useMessage()
 
-// 默认开始时间是当前日期-7，结束时间是当前日期-1
 const dateRange = ref([
   beginOfDay(new Date(new Date().getTime() - 3600 * 1000 * 24 * 7)),
   endOfDay(new Date(new Date().getTime() - 3600 * 1000 * 24))
-])
-const accountId = ref(-1) // 选中的公众号编号
+]) // 默认开始时间是当前日期-7，结束时间是当前日期-1
+const accountId = ref(-1)
 
-const xAxisDate = ref([] as any[]) // X 轴的日期范围
-// 用户增减数据图表配置项
+const xAxisDate = ref([] as any[])
 const userSummaryOption = reactive({
   color: ['#67C23A', '#E5323E'],
   legend: {
@@ -115,8 +51,7 @@ const userSummaryOption = reactive({
       data: [] as any[] // 取消关注的用户的数据
     }
   ]
-})
-// 累计用户数据图表配置项
+}) // 粉丝增减数据图表配置项
 const userCumulateOption = reactive({
   legend: {
     data: ['累计用户量']
@@ -139,8 +74,7 @@ const userCumulateOption = reactive({
       }
     }
   ]
-})
-// 消息发送概况数据图表配置项
+}) // 累计粉丝数据图表配置项
 const upstreamMessageOption = reactive({
   color: ['#67C23A', '#E5323E'],
   legend: {
@@ -173,8 +107,7 @@ const upstreamMessageOption = reactive({
       data: [] as any[] // 用户发送条数的数据
     }
   ]
-})
-// 接口分析况数据图表配置项
+}) // 消息发送概况数据图表配置项
 const interfaceSummaryOption = reactive({
   color: ['#67C23A', '#E5323E', '#E6A23C', '#409EFF'],
   legend: {
@@ -220,18 +153,18 @@ const interfaceSummaryOption = reactive({
       data: [] as any[] // 总耗时的数据
     }
   ]
-})
+}) // 接口分析数据图表配置项
 
-/** 侦听公众号变化 **/
-const onAccountChanged = (id: number) => {
+/** 切换公众号 */
+function onAccountChanged(id: number) {
   accountId.value = id
-  getSummary()
+  return getSummary()
 }
 
-/** 加载数据 */
-const getSummary = () => {
+/** 加载统计数据 */
+async function getSummary() {
   // 如果没有选中公众号账号，则进行提示。
-  if (!accountId) {
+  if (!accountId.value || accountId.value < 0) {
     message.error('未选中公众号，无法统计数据')
     return false
   }
@@ -249,105 +182,160 @@ const getSummary = () => {
       formatDate(addTime(dateRange.value[0], 3600 * 1000 * 24 * i), 'YYYY-MM-DD')
     )
   }
-  // 初始化图表
-  initUserSummaryChart()
-  initUserCumulateChart()
-  initUpstreamMessageChart()
-  interfaceSummaryChart()
+  // 初始化图表：各图表同时加载，单个失败不影响其它图表
+  await Promise.all([
+    initUserSummaryChart(),
+    initUserCumulateChart(),
+    initUpstreamMessageChart(),
+    interfaceSummaryChart()
+  ])
 }
 
-/** 用户增减数据 */
-const initUserSummaryChart = async () => {
+/** 加载粉丝增减数据图表 */
+async function initUserSummaryChart() {
   userSummaryOption.xAxis.data = []
   userSummaryOption.series[0].data = []
   userSummaryOption.series[1].data = []
-  try {
-    // 用户增减数据
-    const data = await StatisticsApi.getUserSummary({
-      accountId: accountId.value,
-      date: [formatDate(dateRange.value[0]), formatDate(dateRange.value[1])]
-    })
-    // 横坐标
-    userSummaryOption.xAxis.data = xAxisDate.value
-    // 按统计日期对齐，缺失日期补零
-    xAxisDate.value.forEach((date, index) => {
-      const item = data.find((item) => formatDate(new Date(item.refDate), 'YYYY-MM-DD') === date)
-      userSummaryOption.series[0].data[index] = item?.newUser ?? 0
-      userSummaryOption.series[1].data[index] = item?.cancelUser ?? 0
-    })
-  } catch {
-    //
-  }
+  // 用户增减数据
+  const data = await getUserSummary({
+    accountId: accountId.value,
+    date: [formatDateTime(dateRange.value[0]), formatDateTime(dateRange.value[1])]
+  })
+  // 横坐标
+  userSummaryOption.xAxis.data = xAxisDate.value
+  // 按统计日期对齐，缺失日期补零
+  xAxisDate.value.forEach((date, index) => {
+    const item = data.find((item) => formatDate(new Date(item.refDate), 'YYYY-MM-DD') === date)
+    userSummaryOption.series[0].data[index] = item?.newUser ?? 0
+    userSummaryOption.series[1].data[index] = item?.cancelUser ?? 0
+  })
 }
 
-/** 累计用户数据 */
-const initUserCumulateChart = async () => {
+/** 加载累计粉丝数据图表 */
+async function initUserCumulateChart() {
   userCumulateOption.xAxis.data = []
   userCumulateOption.series[0].data = []
   // 发起请求
-  try {
-    const data = await StatisticsApi.getUserCumulate({
-      accountId: accountId.value,
-      date: [formatDate(dateRange.value[0]), formatDate(dateRange.value[1])]
-    })
-    userCumulateOption.xAxis.data = xAxisDate.value
-    // 按统计日期对齐，缺失日期补零
-    xAxisDate.value.forEach((date, index) => {
-      const item = data.find((item) => formatDate(new Date(item.refDate), 'YYYY-MM-DD') === date)
-      userCumulateOption.series[0].data[index] = item?.cumulateUser ?? 0
-    })
-  } catch {
-    //
-  }
+  const data = await getUserCumulate({
+    accountId: accountId.value,
+    date: [formatDateTime(dateRange.value[0]), formatDateTime(dateRange.value[1])]
+  })
+  userCumulateOption.xAxis.data = xAxisDate.value
+  // 按统计日期对齐，缺失日期补零
+  xAxisDate.value.forEach((date, index) => {
+    const item = data.find((item) => formatDate(new Date(item.refDate), 'YYYY-MM-DD') === date)
+    userCumulateOption.series[0].data[index] = item?.cumulateUser ?? 0
+  })
 }
 
-/** 消息概况数据 */
-const initUpstreamMessageChart = async () => {
+/** 加载消息发送概况数据图表 */
+async function initUpstreamMessageChart() {
   upstreamMessageOption.xAxis.data = []
   upstreamMessageOption.series[0].data = []
   upstreamMessageOption.series[1].data = []
   // 发起请求
-  try {
-    const data = await StatisticsApi.getUpstreamMessage({
-      accountId: accountId.value,
-      date: [formatDate(dateRange.value[0]), formatDate(dateRange.value[1])]
-    })
-    upstreamMessageOption.xAxis.data = xAxisDate.value
-    // 按统计日期对齐，缺失日期补零
-    xAxisDate.value.forEach((date, index) => {
-      const item = data.find((item) => formatDate(new Date(item.refDate), 'YYYY-MM-DD') === date)
-      upstreamMessageOption.series[0].data[index] = item?.messageUser ?? 0
-      upstreamMessageOption.series[1].data[index] = item?.messageCount ?? 0
-    })
-  } catch {
-    //
-  }
+  const data = await getUpstreamMessage({
+    accountId: accountId.value,
+    date: [formatDateTime(dateRange.value[0]), formatDateTime(dateRange.value[1])]
+  })
+  upstreamMessageOption.xAxis.data = xAxisDate.value
+  // 按统计日期对齐，缺失日期补零
+  xAxisDate.value.forEach((date, index) => {
+    const item = data.find((item) => formatDate(new Date(item.refDate), 'YYYY-MM-DD') === date)
+    upstreamMessageOption.series[0].data[index] = item?.messageUser ?? 0
+    upstreamMessageOption.series[1].data[index] = item?.messageCount ?? 0
+  })
 }
 
-/** 接口分析数据 */
-const interfaceSummaryChart = async () => {
+/** 加载接口分析数据图表 */
+async function interfaceSummaryChart() {
   interfaceSummaryOption.xAxis.data = []
   interfaceSummaryOption.series[0].data = []
   interfaceSummaryOption.series[1].data = []
   interfaceSummaryOption.series[2].data = []
   interfaceSummaryOption.series[3].data = []
   // 发起请求
-  try {
-    const data = await StatisticsApi.getInterfaceSummary({
-      accountId: accountId.value,
-      date: [formatDate(dateRange.value[0]), formatDate(dateRange.value[1])]
-    })
-    interfaceSummaryOption.xAxis.data = xAxisDate.value
-    // 按统计日期对齐，缺失日期补零
-    xAxisDate.value.forEach((date, index) => {
-      const item = data.find((item) => formatDate(new Date(item.refDate), 'YYYY-MM-DD') === date)
-      interfaceSummaryOption.series[0].data[index] = item?.callbackCount ?? 0
-      interfaceSummaryOption.series[1].data[index] = item?.failCount ?? 0
-      interfaceSummaryOption.series[2].data[index] = item?.maxTimeCost ?? 0
-      interfaceSummaryOption.series[3].data[index] = item?.totalTimeCost ?? 0
-    })
-  } catch {
-    //
-  }
+  const data = await getInterfaceSummary({
+    accountId: accountId.value,
+    date: [formatDateTime(dateRange.value[0]), formatDateTime(dateRange.value[1])]
+  })
+  interfaceSummaryOption.xAxis.data = xAxisDate.value
+  // 按统计日期对齐，缺失日期补零
+  xAxisDate.value.forEach((date, index) => {
+    const item = data.find((item) => formatDate(new Date(item.refDate), 'YYYY-MM-DD') === date)
+    interfaceSummaryOption.series[0].data[index] = item?.callbackCount ?? 0
+    interfaceSummaryOption.series[1].data[index] = item?.failCount ?? 0
+    interfaceSummaryOption.series[2].data[index] = item?.maxTimeCost ?? 0
+    interfaceSummaryOption.series[3].data[index] = item?.totalTimeCost ?? 0
+  })
 }
 </script>
+
+<template>
+  <!-- 搜索工作栏 -->
+  <ContentWrap>
+    <ElForm class="-mb-15px" ref="queryForm" :inline="true" label-width="68px">
+      <ElFormItem label="公众号" prop="accountId">
+        <MpAccountSelect auto-select @change="onAccountChanged" />
+      </ElFormItem>
+      <ElFormItem label="时间范围" prop="dateRange">
+        <ElDatePicker
+          v-model="dateRange"
+          :clearable="false"
+          type="daterange"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
+          @change="getSummary"
+          class="!w-240px"
+        />
+      </ElFormItem>
+    </ElForm>
+  </ContentWrap>
+
+  <!-- 图表 -->
+  <ContentWrap>
+    <ElRow>
+      <ElCol :span="12" class="card-box">
+        <ElCard>
+          <template #header>
+            <div>
+              <span>用户增减数据</span>
+            </div>
+          </template>
+          <Echart :options="userSummaryOption" :height="420" />
+        </ElCard>
+      </ElCol>
+      <ElCol :span="12" class="card-box">
+        <ElCard>
+          <template #header>
+            <div>
+              <span>累计用户数据</span>
+            </div>
+          </template>
+          <Echart :options="userCumulateOption" :height="420" />
+        </ElCard>
+      </ElCol>
+      <ElCol :span="12" class="card-box">
+        <ElCard>
+          <template #header>
+            <div>
+              <span>消息概况数据</span>
+            </div>
+          </template>
+          <Echart :options="upstreamMessageOption" :height="420" />
+        </ElCard>
+      </ElCol>
+      <ElCol :span="12" class="card-box">
+        <ElCard>
+          <template #header>
+            <div>
+              <span>接口分析数据</span>
+            </div>
+          </template>
+          <Echart :options="interfaceSummaryOption" :height="420" />
+        </ElCard>
+      </ElCol>
+    </ElRow>
+  </ContentWrap>
+</template>

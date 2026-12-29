@@ -1,11 +1,4 @@
-enum ReplyType {
-  News = 'news',
-  Image = 'image',
-  Voice = 'voice',
-  Video = 'video',
-  Music = 'music',
-  Text = 'text'
-}
+import { ReplyType } from '@/utils/constants'
 
 interface _Reply {
   accountId: number
@@ -25,11 +18,6 @@ interface _Reply {
 }
 
 type Reply = _Reply //Partial<_Reply>
-
-enum NewsType {
-  Published = '1',
-  Draft = '2'
-}
 
 /** 利用旧的reply[accountId, type]初始化新的Reply */
 const createEmptyReply = (old: Reply | Ref<Reply>): Reply => {
@@ -51,4 +39,5 @@ const createEmptyReply = (old: Reply | Ref<Reply>): Reply => {
   }
 }
 
-export { Reply, NewsType, ReplyType, createEmptyReply }
+export type { Reply }
+export { createEmptyReply }

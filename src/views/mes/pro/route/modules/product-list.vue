@@ -1,0 +1,209 @@
+<!-- 工艺路线产品列表 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { MesProRouteProductRespVO } from '@/api/mes/pro/route/product'
+
+import {
+  createRouteProduct,
+  deleteRouteProduct,
+  getRouteProductListByRoute,
+  updateRouteProduct
+} from '@/api/mes/pro/route/product'
+import { DICT_TYPE } from '@/utils/constants'
+import { getStringDictOptions } from '@/utils/dict'
+import { MdItemSelect } from '@/views/mes/md/item/components'
+
+import RouteProductBomList from './product-bom-list.vue'
+
+defineOptions({ name: 'RouteProductList' })
+
+const props = defineProps<{
+  routeId: number
+  formType: string
+}>()
+
+const message = useMessage()
+const isEditable = computed(() => ['create', 'update'].includes(props.formType))
+
+const loading = ref(false)
+const list = ref<MesProRouteProductRespVO[]>([])
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    list.value = await getRouteProductListByRoute(props.routeId)
+  } finally {
+    loading.value = false
+  }
+}
+
+const formVisible = ref(false)
+const title = computed(() => (formData.value.id ? '编辑产品' : '关联产品'))
+const formLoading = ref(false)
+const formData = ref<any>({})
+const formRules = reactive<FormRules>({
+  itemId: [{ required: true, message: '产品不能为空', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>()
+
+/** 新增或编辑关联产品 */
+function handleForm(row?: MesProRouteProductRespVO) {
+  formVisible.value = true
+  if (row) {
+    formData.value = { ...row }
+  } else {
+    formData.value = {
+      routeId: props.routeId,
+      quantity: 1,
+      productionTime: 1,
+      timeUnitType: 'MINUTE'
+    }
+  }
+  formRef.value?.resetFields()
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    if (formData.value.id) {
+      await updateRouteProduct(formData.value)
+    } else {
+      await createRouteProduct(formData.value)
+    }
+    message.success('操作成功')
+    formVisible.value = false
+    await handleRefresh()
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 删除关联产品 */
+async function handleDelete(id: number) {
+  try {
+    await message.delConfirm()
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteRouteProduct(id)
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
+}
+
+watch(
+  () => props.routeId,
+  (val) => {
+    if (val) {
+      handleRefresh()
+    }
+  },
+  { immediate: true }
+)
+</script>
+
+<template>
+  <div>
+    <!-- 操作栏 -->
+    <ElRow v-if="isEditable" class="mb-10px">
+      <ElButton type="primary" plain @click="handleForm()">
+        <Icon icon="ep:plus" class="mr-5px" /> 关联产品
+      </ElButton>
+    </ElRow>
+    <!-- 列表 -->
+    <ElTable v-loading="loading" :data="list" :stripe="true" :show-overflow-tooltip="true">
+      <ElTableColumn label="产品物料编码" align="center" prop="itemCode" width="150" />
+      <ElTableColumn label="产品物料名称" align="center" prop="itemName" width="150" />
+      <ElTableColumn label="规格型号" align="center" prop="specification" width="150" />
+      <ElTableColumn label="单位" align="center" prop="unitName" width="80" />
+      <ElTableColumn label="生产数量" align="center" prop="quantity" width="100" />
+      <ElTableColumn label="生产用时" align="center" width="120">
+        <template #default="scope">
+          <span v-if="scope.row.productionTime">
+            {{ scope.row.productionTime }}
+            <DictTag :type="DICT_TYPE.MES_TIME_UNIT_TYPE" :value="scope.row.timeUnitType" />
+          </span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="备注" align="center" prop="remark" min-width="120" />
+      <ElTableColumn v-if="isEditable" label="操作" align="center" width="130" fixed="right">
+        <template #default="scope">
+          <ElButton link type="primary" @click="handleForm(scope.row)">编辑</ElButton>
+          <ElButton link type="danger" @click="handleDelete(scope.row.id)">删除</ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+
+    <!-- 表单弹窗 -->
+    <Dialog :title="title" v-model="formVisible" width="960px">
+      <ElForm ref="formRef" :model="formData" :rules="formRules" label-width="100px">
+        <ElRow :gutter="20">
+          <ElCol :span="12">
+            <ElFormItem label="产品" prop="itemId">
+              <MdItemSelect v-model="formData.itemId" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="12">
+            <ElFormItem label="生产数量" prop="quantity">
+              <ElInputNumber
+                v-model="formData.quantity"
+                :min="1"
+                controls-position="right"
+                class="!w-1/1"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="12">
+            <ElFormItem label="生产用时" prop="productionTime">
+              <ElInputNumber
+                v-model="formData.productionTime"
+                :min="0"
+                :precision="2"
+                controls-position="right"
+                class="!w-1/1"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="12">
+            <ElFormItem label="时间单位" prop="timeUnitType">
+              <ElSelect v-model="formData.timeUnitType" placeholder="请选择" class="!w-1/1">
+                <ElOption
+                  v-for="dict in getStringDictOptions(DICT_TYPE.MES_TIME_UNIT_TYPE)"
+                  :key="dict.value"
+                  :label="dict.label"
+                  :value="dict.value"
+                />
+              </ElSelect>
+            </ElFormItem>
+          </ElCol>
+        </ElRow>
+        <ElFormItem label="备注" prop="remark">
+          <ElInput v-model="formData.remark" type="textarea" placeholder="请输入备注" />
+        </ElFormItem>
+      </ElForm>
+      <!-- 编辑时展示产品 BOM 配置 -->
+      <template v-if="formData.id">
+        <ElDivider content-position="left">产品 BOM 配置</ElDivider>
+        <RouteProductBomList
+          :routeId="routeId"
+          :productId="formData.itemId"
+          :productName="formData.itemName"
+        />
+      </template>
+      <template #footer>
+        <ElButton type="primary" @click="submitForm" :disabled="formLoading">确 定</ElButton>
+        <ElButton @click="formVisible = false">取 消</ElButton>
+      </template>
+    </Dialog>
+  </div>
+</template>

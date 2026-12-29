@@ -1,0 +1,207 @@
+<!-- 安灯呼叫配置弹窗（内联编辑表格） -->
+<script lang="ts" setup>
+import type { MesProAndonConfigRespVO } from '@/api/mes/pro/andon/config'
+
+import {
+  createAndonConfig,
+  deleteAndonConfig,
+  getAndonConfigList,
+  updateAndonConfig
+} from '@/api/mes/pro/andon/config'
+import { DICT_TYPE, MesProAndonLevelEnum } from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+import { RoleSelect } from '@/views/system/role/components'
+import { UserDialogSelect } from '@/views/system/user/components'
+
+defineOptions({ name: 'AndonConfigDialog' })
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const loading = ref(false)
+const list = ref<any[]>([])
+
+/** 打开弹窗 */
+async function open() {
+  dialogVisible.value = true
+  await handleRefresh()
+}
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    const data = await getAndonConfigList()
+    list.value = data.map((item: MesProAndonConfigRespVO) => ({ ...item, editing: false }))
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 新增行 */
+function handleAdd() {
+  list.value.unshift({
+    id: undefined,
+    reason: '',
+    level: MesProAndonLevelEnum.LEVEL3,
+    handlerRoleId: undefined,
+    handlerUserId: undefined,
+    remark: '',
+    editing: true,
+    isNew: true
+  })
+}
+
+/** 编辑行 */
+function handleEdit(row: any) {
+  row._backup = { ...row }
+  row.editing = true
+}
+
+/** 保存行 */
+async function handleSave(row: any) {
+  if (!row.reason) {
+    message.warning('呼叫原因不能为空')
+    return
+  }
+  if (!row.level) {
+    message.warning('级别不能为空')
+    return
+  }
+  if (!row.handlerUserId && !row.handlerRoleId) {
+    message.warning('处置角色和处置人至少填一个')
+    return
+  }
+  if (row.isNew) {
+    await createAndonConfig(row)
+  } else {
+    await updateAndonConfig(row)
+  }
+  message.success('操作成功')
+  await handleRefresh()
+}
+
+/** 取消编辑 */
+function handleCancel(row: any, index: number) {
+  if (row.isNew) {
+    list.value.splice(index, 1)
+  } else {
+    Object.assign(row, row._backup)
+    row.editing = false
+  }
+}
+
+/** 删除行 */
+async function handleDelete(id: number) {
+  try {
+    await message.delConfirm()
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteAndonConfig(id)
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
+}
+
+/** 供父组件打开弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog title="安灯呼叫设置" v-model="dialogVisible" width="1050px">
+    <div class="mb-10px">
+      <ElButton
+        type="primary"
+        plain
+        @click="handleAdd"
+        v-hasPermi="['mes:pro-andon-config:create']"
+      >
+        <Icon icon="ep:plus" class="mr-5px" /> 新增配置
+      </ElButton>
+    </div>
+    <ElTable v-loading="loading" :data="list" :stripe="true" :show-overflow-tooltip="true">
+      <ElTableColumn label="呼叫原因" align="center" min-width="200">
+        <template #default="scope">
+          <ElInput
+            v-if="scope.row.editing"
+            v-model="scope.row.reason"
+            type="textarea"
+            :autosize="{ minRows: 1, maxRows: 3 }"
+            placeholder="请输入呼叫原因"
+          />
+          <span v-else>{{ scope.row.reason }}</span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="级别" align="center" width="120">
+        <template #default="scope">
+          <ElSelect v-if="scope.row.editing" v-model="scope.row.level" placeholder="请选择级别">
+            <ElOption
+              v-for="dict in getIntDictOptions(DICT_TYPE.MES_PRO_ANDON_LEVEL)"
+              :key="dict.value"
+              :label="dict.label"
+              :value="dict.value"
+            />
+          </ElSelect>
+          <DictTag v-else :type="DICT_TYPE.MES_PRO_ANDON_LEVEL" :value="scope.row.level" />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="处置角色" align="center" width="160">
+        <template #default="scope">
+          <RoleSelect
+            v-if="scope.row.editing"
+            v-model="scope.row.handlerRoleId"
+            placeholder="请选择角色"
+          />
+          <span v-else>{{ scope.row.handlerRoleName }}</span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="处置人" align="center" width="180">
+        <template #default="scope">
+          <UserDialogSelect
+            v-if="scope.row.editing"
+            v-model="scope.row.handlerUserId"
+            placeholder="请选择处置人"
+            clearable
+          />
+          <span v-else>{{ scope.row.handlerUserNickname || scope.row.handlerUserId }}</span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="备注" align="center" width="150">
+        <template #default="scope">
+          <ElInput v-if="scope.row.editing" v-model="scope.row.remark" placeholder="请输入备注" />
+          <span v-else>{{ scope.row.remark }}</span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="操作" align="center" width="200" fixed="right">
+        <template #default="scope">
+          <template v-if="scope.row.editing">
+            <ElButton link type="success" @click="handleSave(scope.row)">保存</ElButton>
+            <ElButton link type="info" @click="handleCancel(scope.row, scope.$index)">
+              取消
+            </ElButton>
+          </template>
+          <template v-else>
+            <ElButton
+              link
+              type="primary"
+              @click="handleEdit(scope.row)"
+              v-hasPermi="['mes:pro-andon-config:update']"
+            >
+              编辑
+            </ElButton>
+            <ElButton
+              link
+              type="danger"
+              @click="handleDelete(scope.row.id)"
+              v-hasPermi="['mes:pro-andon-config:delete']"
+            >
+              删除
+            </ElButton>
+          </template>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+  </Dialog>
+</template>

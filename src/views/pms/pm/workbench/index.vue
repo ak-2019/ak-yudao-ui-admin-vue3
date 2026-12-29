@@ -1,277 +1,30 @@
-<template>
-  <doc-alert title="PMS 手册（功能开启）" url="https://doc.iocoder.cn/pms/build/" />
-
-  <!-- 搜索工作栏 -->
-  <ContentWrap>
-    <el-form
-      ref="queryFormRef"
-      :inline="true"
-      :model="queryParams"
-      class="-mb-15px"
-      label-width="68px"
-    >
-      <el-form-item label="项目" prop="projectId">
-        <ProjectSelect v-model="queryParams.projectId" @change="handleProjectChange" />
-      </el-form-item>
-      <el-form-item label="事项" prop="name">
-        <el-input
-          v-model="queryParams.name"
-          class="!w-240px"
-          clearable
-          placeholder="搜索标题或编号"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" class="!w-240px" clearable placeholder="全部状态">
-          <el-option label="未开始" :value="PmsWorkItemStatusType.PENDING" />
-          <el-option label="进行中" :value="PmsWorkItemStatusType.PROCESSING" />
-          <el-option label="已完成" :value="PmsWorkItemStatusType.COMPLETED" />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="优先级" prop="priority">
-        <el-select
-          v-model="queryParams.priority"
-          class="!w-240px"
-          clearable
-          placeholder="全部优先级"
-        >
-          <el-option
-            v-for="option in priorityOptions"
-            :key="option.value"
-            :label="option.label"
-            :value="option.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item v-if="queryParams.projectId" label="迭代" prop="iterationId">
-        <IterationSelect
-          v-model="queryParams.iterationId"
-          :project-id="queryParams.projectId"
-          clearable
-          class="!w-240px"
-          placeholder="全部迭代"
-        />
-      </el-form-item>
-      <el-form-item label="截止日期" prop="endTime">
-        <el-date-picker
-          v-model="queryParams.endTime"
-          class="!w-240px"
-          end-placeholder="结束日期"
-          start-placeholder="开始日期"
-          type="daterange"
-          value-format="YYYY-MM-DD HH:mm:ss"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery">
-          <Icon class="mr-5px" icon="ep:search" />
-          搜索
-        </el-button>
-        <el-button @click="resetQuery">
-          <Icon class="mr-5px" icon="ep:refresh" />
-          重置
-        </el-button>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <ContentWrap>
-    <!-- 工作项类型 -->
-    <el-tabs v-model="activeTab" class="workbench-tabs -mt-8px" @tab-change="handleTabChange">
-      <el-tab-pane v-for="tab in tabs" :key="tab.value" :name="tab.value">
-        <template #label>
-          <el-badge
-            :hidden="displayCountData[tab.countKey] === 0"
-            :value="displayCountData[tab.countKey]"
-          >
-            <span class="px-6px">{{ tab.label }}</span>
-          </el-badge>
-        </template>
-      </el-tab-pane>
-    </el-tabs>
-
-    <!-- 迭代表格 -->
-    <el-table
-      v-if="activeTab !== PmsWorkbenchTab.ITERATION"
-      v-loading="loading"
-      :data="workItemList"
-      :show-overflow-tooltip="true"
-    >
-      <el-table-column align="center" label="ID" width="90">
-        <template #default="scope">#{{ scope.row.serialNumber }}</template>
-      </el-table-column>
-      <el-table-column label="标题" min-width="240">
-        <template #default="scope">
-          <el-button link type="primary" @click="openWorkItem(scope.row)">
-            {{ scope.row.name }}
-          </el-button>
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="优先级" width="120">
-        <template #default="scope">
-          <el-select
-            v-if="isQuickEditing(scope.row, 'priority')"
-            v-model="scope.row.priority"
-            @blur="cancelQuickEdit"
-            @change="handleQuickUpdate(scope.row, 'priority')"
-            @keyup.esc.stop="cancelQuickEdit"
-          >
-            <el-option
-              v-for="option in priorityOptions"
-              :key="option.value"
-              :label="option.label"
-              :value="option.value"
-            />
-          </el-select>
-          <el-button
-            v-else-if="scope.row.writeStatus"
-            link
-            @click="startQuickEdit(scope.row, 'priority')"
-          >
-            {{ getPriorityName(scope.row.priority) }}
-          </el-button>
-          <span v-else>{{ getPriorityName(scope.row.priority) }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="状态" width="140">
-        <template #default="scope">
-          <el-select
-            v-if="isQuickEditing(scope.row, 'statusId')"
-            v-model="scope.row.statusId"
-            @blur="cancelQuickEdit"
-            @visible-change="getStatusOptions(scope.row, $event)"
-            @change="handleStatusChange(scope.row)"
-            @keyup.esc.stop="cancelQuickEdit"
-          >
-            <el-option
-              v-for="status in getStatusOptionList(scope.row)"
-              :key="status.id"
-              :label="status.name"
-              :value="status.id"
-            />
-          </el-select>
-          <el-button
-            v-else-if="scope.row.writeStatus"
-            link
-            @click="startQuickEdit(scope.row, 'statusId')"
-          >
-            {{ scope.row.statusName }}
-          </el-button>
-          <span v-else>{{ scope.row.statusName }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="处理人" min-width="150">
-        <template #default="scope">
-          <el-select
-            v-if="isQuickEditing(scope.row, 'assigneeUserId')"
-            v-model="scope.row.assigneeUserId"
-            clearable
-            filterable
-            @blur="cancelQuickEdit"
-            @visible-change="getMemberOptions(scope.row.projectId, $event)"
-            @change="handleQuickUpdate(scope.row, 'assigneeUserId')"
-            @keyup.esc.stop="cancelQuickEdit"
-          >
-            <el-option
-              v-for="member in getMemberOptionList(scope.row)"
-              :key="member.userId"
-              :label="member.nickname"
-              :value="member.userId"
-            />
-          </el-select>
-          <el-button
-            v-else-if="scope.row.writeStatus"
-            link
-            @click="startQuickEdit(scope.row, 'assigneeUserId')"
-          >
-            {{ scope.row.assigneeUserName || '未分配' }}
-          </el-button>
-          <span v-else>{{ scope.row.assigneeUserName || '-' }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="创建人" min-width="120" prop="creatorUserName" />
-      <el-table-column label="所属项目" min-width="180" prop="projectName" />
-      <el-table-column align="center" label="截止日期" width="190">
-        <template #default="scope">
-          <el-date-picker
-            v-if="isQuickEditing(scope.row, 'endTime')"
-            v-model="scope.row.endTime"
-            class="!w-170px"
-            clearable
-            placeholder="截止日期"
-            type="datetime"
-            value-format="x"
-            @blur="cancelQuickEdit"
-            @change="handleQuickUpdate(scope.row, 'endTime')"
-            @keyup.esc.stop="cancelQuickEdit"
-          />
-          <el-button
-            v-else-if="scope.row.writeStatus"
-            link
-            @click="startQuickEdit(scope.row, 'endTime')"
-          >
-            {{ formatDate(scope.row.endTime) || '未设置' }}
-          </el-button>
-          <span v-else>{{ formatDate(scope.row.endTime) || '-' }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="创建日期" width="180">
-        <template #default="scope">{{ formatDate(scope.row.createTime) }}</template>
-      </el-table-column>
-    </el-table>
-
-    <!-- 迭代列表 -->
-    <el-table v-else v-loading="loading" :data="iterationList" :show-overflow-tooltip="true">
-      <el-table-column align="center" label="ID" width="100" prop="id" />
-      <el-table-column label="标题" min-width="260">
-        <template #default="scope">
-          <el-button link type="primary" @click="openIteration(scope.row)">
-            {{ scope.row.name }}
-          </el-button>
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="状态" width="120">
-        <template #default="scope">{{ getIterationStatusName(scope.row.status) }}</template>
-      </el-table-column>
-      <el-table-column label="所属项目" min-width="180" prop="projectName" />
-      <el-table-column align="center" label="开始日期" width="180">
-        <template #default="scope">{{ formatDate(scope.row.startTime) }}</template>
-      </el-table-column>
-      <el-table-column align="center" label="截止日期" width="180">
-        <template #default="scope">{{ formatDate(scope.row.endTime) }}</template>
-      </el-table-column>
-    </el-table>
-
-    <Pagination
-      v-model:limit="queryParams.pageSize"
-      v-model:page="queryParams.pageNo"
-      :total="total"
-      @pagination="getWorkbenchItemList"
-    />
-  </ContentWrap>
-
-  <!-- 工作项详情 -->
-  <WorkItemDetail ref="workItemDetailRef" @success="refreshWorkbench" />
-</template>
-
+<!-- 工作台页 -->
 <script lang="ts" setup>
-import * as ProjectMemberApi from '@/api/pms/pm/project/member'
-import * as WorkbenchApi from '@/api/pms/pm/workbench'
-import * as WorkItemApi from '@/api/pms/pm/workitem'
-import * as WorkItemStatusApi from '@/api/pms/pm/workitem/status'
-import { formatDate } from '@/utils/formatTime'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
+import type { PmsProjectMemberRespVO } from '@/api/pms/pm/project/member'
+import type {
+  PmsWorkbenchCountRespVO,
+  PmsWorkbenchIterationRespVO,
+  PmsWorkbenchPageReqVO,
+  PmsWorkbenchWorkItemRespVO
+} from '@/api/pms/pm/workbench'
+import type { PmsWorkItemStatusRespVO } from '@/api/pms/pm/workitem/status'
+
+import { getProjectMemberList } from '@/api/pms/pm/project/member'
 import {
-  PmsWorkbenchTab,
-  PmsWorkbenchTabOptions,
-  PmsWorkItemStatusType,
-  PmsWorkItemType
-} from '@/views/pms/pm/utils/constants'
-import { getIterationStatusName, getPriorityName } from '@/views/pms/pm/utils/format'
-import WorkItemDetail from '@/views/pms/pm/workitem/detail/WorkItemDetail.vue'
-import IterationSelect from '@/views/pms/pm/iteration/components/IterationSelect.vue'
-import ProjectSelect from './components/ProjectSelect.vue'
+  getWorkbenchCount,
+  getWorkbenchIterationPage,
+  getWorkbenchWorkItemPage
+} from '@/api/pms/pm/workbench'
+import { getWorkItem, updateWorkItem, updateWorkItemStatus } from '@/api/pms/pm/workitem'
+import { getWorkItemStatusList } from '@/api/pms/pm/workitem/status'
+import { DICT_TYPE, PmsWorkItemStatusType, PmsWorkItemType } from '@/utils/constants'
+import { getDictLabel, getIntDictOptions } from '@/utils/dict'
+import { formatDateTime } from '@/utils/date'
+import { IterationSelect } from '@/views/pms/pm/iteration/components'
+import { PmsWorkbenchTab, PmsWorkbenchTabOptions } from '@/views/pms/pm/utils'
+import { WorkItemDetail } from '@/views/pms/pm/workitem/detail/components'
+
+import ProjectSelect from './modules/project-select.vue'
 
 defineOptions({ name: 'PmsWorkbench' })
 
@@ -279,12 +32,13 @@ type WorkbenchTab = (typeof PmsWorkbenchTab)[keyof typeof PmsWorkbenchTab]
 type QuickUpdateField = 'priority' | 'assigneeUserId' | 'endTime'
 type QuickEditField = QuickUpdateField | 'statusId'
 
-const message = useMessage() // 消息弹窗
-const { push } = useRouter() // 路由操作
+const message = useMessage()
+const { push } = useRouter()
+
 const activeTab = ref<WorkbenchTab>(PmsWorkbenchTab.ALL) // 当前事项类型
-const tabs = PmsWorkbenchTabOptions // 工作台事项页签
-const priorityOptions = getIntDictOptions(DICT_TYPE.PMS_WORK_ITEM_PRIORITY) // 工作项优先级选项
-const countData = ref<WorkbenchApi.PmsWorkbenchCountVO>({
+const tabs = PmsWorkbenchTabOptions
+const priorityOptions = getIntDictOptions(DICT_TYPE.PMS_WORK_ITEM_PRIORITY)
+const countData = ref<PmsWorkbenchCountRespVO>({
   requirementCount: 0,
   taskCount: 0,
   defectCount: 0,
@@ -295,37 +49,37 @@ const displayCountData = computed(() => ({
   allCount:
     countData.value.requirementCount + countData.value.taskCount + countData.value.defectCount
 })) // “全部”页签只展示工作项，不包含独立的迭代页签
-const loading = ref(false) // 列表加载中
-const workItemList = ref<WorkbenchApi.PmsWorkbenchWorkItemVO[]>([]) // 工作项列表
-const iterationList = ref<WorkbenchApi.PmsWorkbenchIterationVO[]>([]) // 迭代列表
-const total = ref(0) // 列表总数
-const queryParams = reactive({
+const loading = ref(false)
+const workItemList = ref<PmsWorkbenchWorkItemRespVO[]>([])
+const iterationList = ref<PmsWorkbenchIterationRespVO[]>([])
+const total = ref(0)
+const queryParams = reactive<PmsWorkbenchPageReqVO>({
   pageNo: 1,
   pageSize: 20,
-  projectId: undefined as number | undefined,
-  name: undefined as string | undefined,
-  status: undefined as number | undefined,
-  priority: undefined as number | undefined,
-  iterationId: undefined as number | undefined,
-  endTime: undefined as string[] | undefined
-}) // 查询参数
-const statusOptionMap = ref<Record<string, WorkItemStatusApi.PmsWorkItemStatusVO[]>>({}) // 状态选项
-const memberOptionMap = ref<Record<number, ProjectMemberApi.PmsProjectMemberVO[]>>({}) // 成员选项
+  projectId: undefined,
+  name: undefined,
+  status: undefined,
+  priority: undefined,
+  iterationId: undefined,
+  endTime: undefined
+})
+const statusOptionMap = ref<Record<string, PmsWorkItemStatusRespVO[]>>({})
+const memberOptionMap = ref<Record<number, PmsProjectMemberRespVO[]>>({})
 const quickEditingKey = ref<string>() // 当前行内编辑字段
-const workItemDetailRef = ref<InstanceType<typeof WorkItemDetail>>() // 工作项详情 Ref
+const workItemDetailRef = ref<InstanceType<typeof WorkItemDetail>>()
 
 /** 获得行内编辑字段键 */
-function getQuickEditKey(item: WorkbenchApi.PmsWorkbenchWorkItemVO, field: QuickEditField) {
+function getQuickEditKey(item: PmsWorkbenchWorkItemRespVO, field: QuickEditField) {
   return `${item.id}-${field}`
 }
 
 /** 判断字段是否处于行内编辑状态 */
-function isQuickEditing(item: WorkbenchApi.PmsWorkbenchWorkItemVO, field: QuickEditField) {
+function isQuickEditing(item: PmsWorkbenchWorkItemRespVO, field: QuickEditField) {
   return quickEditingKey.value === getQuickEditKey(item, field)
 }
 
 /** 开始行内编辑 */
-async function startQuickEdit(item: WorkbenchApi.PmsWorkbenchWorkItemVO, field: QuickEditField) {
+async function startQuickEdit(item: PmsWorkbenchWorkItemRespVO, field: QuickEditField) {
   quickEditingKey.value = getQuickEditKey(item, field)
   if (field === 'statusId') {
     await getStatusOptions(item, true)
@@ -352,19 +106,19 @@ function handleDocumentPointerDown(event: PointerEvent) {
   }
 }
 
-/** 查询工作台列表 */
+/** 加载工作台列表 */
 async function getWorkbenchItemList() {
   loading.value = true
   try {
     const params = { ...queryParams, type: getWorkItemType() }
     if (activeTab.value === PmsWorkbenchTab.ITERATION) {
-      const data = await WorkbenchApi.getWorkbenchIterationPage(params)
+      const data = await getWorkbenchIterationPage(params)
       iterationList.value = data.list
       workItemList.value = []
       total.value = data.total
       return
     }
-    const data = await WorkbenchApi.getWorkbenchWorkItemPage(params)
+    const data = await getWorkbenchWorkItemPage(params)
     workItemList.value = data.list
     iterationList.value = []
     total.value = data.total
@@ -373,9 +127,9 @@ async function getWorkbenchItemList() {
   }
 }
 
-/** 查询各页签数量 */
+/** 加载各页签数量 */
 async function getCount() {
-  countData.value = await WorkbenchApi.getWorkbenchCount(queryParams)
+  countData.value = await getWorkbenchCount(queryParams)
 }
 
 /** 获得当前页签的工作项类型 */
@@ -387,29 +141,24 @@ function getWorkItemType() {
   }[activeTab.value]
 }
 
-/** 搜索工作台 */
-function handleQuery() {
-  queryParams.pageNo = 1
-  refreshWorkbench()
+/** 刷新列表 */
+async function handleRefresh() {
+  await Promise.all([getCount(), getWorkbenchItemList()])
 }
 
-/** 重置工作台筛选条件 */
-function resetQuery() {
-  queryParams.name = undefined
-  queryParams.status = undefined
-  queryParams.priority = undefined
-  queryParams.iterationId = undefined
-  queryParams.endTime = undefined
-  handleQuery()
+/** 搜索列表 */
+function handleQuery() {
+  queryParams.pageNo = 1
+  handleRefresh()
 }
 
 /** 获得工作项选项缓存键 */
-function getWorkItemOptionKey(item: WorkbenchApi.PmsWorkbenchWorkItemVO) {
+function getWorkItemOptionKey(item: PmsWorkbenchWorkItemRespVO) {
   return `${item.projectId}-${item.type}`
 }
 
 /** 获得工作项状态选项 */
-function getStatusOptionList(item: WorkbenchApi.PmsWorkbenchWorkItemVO) {
+function getStatusOptionList(item: PmsWorkbenchWorkItemRespVO) {
   return (
     statusOptionMap.value[getWorkItemOptionKey(item)] || [
       {
@@ -427,7 +176,7 @@ function getStatusOptionList(item: WorkbenchApi.PmsWorkbenchWorkItemVO) {
 }
 
 /** 获得项目成员选项 */
-function getMemberOptionList(item: WorkbenchApi.PmsWorkbenchWorkItemVO) {
+function getMemberOptionList(item: PmsWorkbenchWorkItemRespVO) {
   if (memberOptionMap.value[item.projectId]) {
     return memberOptionMap.value[item.projectId]
   }
@@ -443,61 +192,60 @@ function getMemberOptionList(item: WorkbenchApi.PmsWorkbenchWorkItemVO) {
     : []
 }
 
-/** 查询工作项状态选项 */
-async function getStatusOptions(item: WorkbenchApi.PmsWorkbenchWorkItemVO, visible: boolean) {
+/** 加载工作项状态选项 */
+async function getStatusOptions(item: PmsWorkbenchWorkItemRespVO, visible: boolean) {
   const key = getWorkItemOptionKey(item)
   if (!visible || statusOptionMap.value[key]) {
     return
   }
-  statusOptionMap.value[key] = await WorkItemStatusApi.getWorkItemStatusList(
-    item.projectId,
-    item.type
-  )
+  statusOptionMap.value[key] = await getWorkItemStatusList(item.projectId, item.type)
 }
 
-/** 查询项目成员选项 */
+/** 加载项目成员选项 */
 async function getMemberOptions(projectId: number, visible: boolean) {
   if (!visible || memberOptionMap.value[projectId]) {
     return
   }
-  memberOptionMap.value[projectId] = await ProjectMemberApi.getProjectMemberList(projectId)
+  memberOptionMap.value[projectId] = await getProjectMemberList(projectId)
 }
 
 /** 修改工作项状态 */
-async function handleStatusChange(item: WorkbenchApi.PmsWorkbenchWorkItemVO) {
+async function handleStatusChange(item: PmsWorkbenchWorkItemRespVO) {
   cancelQuickEdit()
   try {
-    await WorkItemApi.updateWorkItemStatus(item.id, item.statusId)
+    await updateWorkItemStatus(item.id, item.statusId)
     message.success('状态已更新')
   } finally {
-    await refreshWorkbench()
+    await handleRefresh()
   }
 }
 
 /** 快速修改工作项字段 */
-async function handleQuickUpdate(
-  item: WorkbenchApi.PmsWorkbenchWorkItemVO,
-  field: QuickUpdateField
-) {
+async function handleQuickUpdate(item: PmsWorkbenchWorkItemRespVO, field: QuickUpdateField) {
   cancelQuickEdit()
   try {
-    // 1. 查询完整工作项，避免快速修改覆盖未展示字段
-    const workItem = await WorkItemApi.getWorkItem(item.id)
-    // 2. 合并并提交当前字段
-    await WorkItemApi.updateWorkItem({ ...workItem, [field]: item[field] })
+    // 查询完整工作项，避免快速修改覆盖未展示字段
+    const workItem = await getWorkItem(item.id)
+    // 提交请求
+    await updateWorkItem({ ...workItem, [field]: item[field] })
     message.success('工作项已更新')
   } finally {
-    await refreshWorkbench()
+    await handleRefresh()
   }
 }
 
-/** 打开工作项详情 */
-function openWorkItem(item: WorkbenchApi.PmsWorkbenchWorkItemVO) {
-  workItemDetailRef.value?.open(item.id)
+/** 重置搜索条件 */
+function handleReset() {
+  queryParams.name = undefined
+  queryParams.status = undefined
+  queryParams.priority = undefined
+  queryParams.iterationId = undefined
+  queryParams.endTime = undefined
+  handleQuery()
 }
 
-/** 打开迭代详情 */
-async function openIteration(item: WorkbenchApi.PmsWorkbenchIterationVO) {
+/** 查看迭代详情 */
+async function handleIterationDetail(item: PmsWorkbenchIterationRespVO) {
   await push({
     name: 'PmsIterationDetail',
     params: {
@@ -510,7 +258,7 @@ async function openIteration(item: WorkbenchApi.PmsWorkbenchIterationVO) {
 async function handleProjectChange() {
   queryParams.pageNo = 1
   queryParams.iterationId = undefined
-  await refreshWorkbench()
+  await handleRefresh()
 }
 
 /** 切换页签 */
@@ -519,22 +267,285 @@ function handleTabChange() {
   getWorkbenchItemList()
 }
 
-/** 刷新工作台 */
-async function refreshWorkbench() {
-  await Promise.all([getCount(), getWorkbenchItemList()])
+/** 查看工作项详情 */
+function handleDetail(item: PmsWorkbenchWorkItemRespVO) {
+  workItemDetailRef.value?.open(item.id)
 }
 
 /** 初始化 */
 onMounted(() => {
   document.addEventListener('pointerdown', handleDocumentPointerDown, true)
-  refreshWorkbench()
+  handleRefresh()
 })
 
-/** 销毁页面事件 */
+/** 卸载 */
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handleDocumentPointerDown, true)
 })
 </script>
+
+<template>
+  <DocAlert title="PMS 手册（功能开启）" url="https://doc.iocoder.cn/pms/build/" />
+
+  <!-- 搜索 -->
+  <ContentWrap>
+    <ElForm
+      ref="queryFormRef"
+      :inline="true"
+      :model="queryParams"
+      class="-mb-15px"
+      label-width="68px"
+    >
+      <ElFormItem label="项目" prop="projectId">
+        <ProjectSelect v-model="queryParams.projectId" @change="handleProjectChange" />
+      </ElFormItem>
+      <ElFormItem label="事项" prop="name">
+        <ElInput
+          v-model="queryParams.name"
+          class="!w-240px"
+          clearable
+          placeholder="搜索标题或编号"
+          @keyup.enter="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem label="状态" prop="status">
+        <ElSelect v-model="queryParams.status" class="!w-240px" clearable placeholder="全部状态">
+          <ElOption label="未开始" :value="PmsWorkItemStatusType.PENDING" />
+          <ElOption label="进行中" :value="PmsWorkItemStatusType.PROCESSING" />
+          <ElOption label="已完成" :value="PmsWorkItemStatusType.COMPLETED" />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="优先级" prop="priority">
+        <ElSelect
+          v-model="queryParams.priority"
+          class="!w-240px"
+          clearable
+          placeholder="全部优先级"
+        >
+          <ElOption
+            v-for="option in priorityOptions"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem v-if="queryParams.projectId" label="迭代" prop="iterationId">
+        <IterationSelect
+          v-model="queryParams.iterationId"
+          :project-id="queryParams.projectId"
+          clearable
+          class="!w-240px"
+          placeholder="全部迭代"
+        />
+      </ElFormItem>
+      <ElFormItem label="截止日期" prop="endTime">
+        <ElDatePicker
+          v-model="queryParams.endTime"
+          class="!w-240px"
+          end-placeholder="结束日期"
+          start-placeholder="开始日期"
+          type="daterange"
+          :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
+          value-format="YYYY-MM-DD HH:mm:ss"
+        />
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery">
+          <Icon class="mr-5px" icon="ep:search" />
+          搜索
+        </ElButton>
+        <ElButton @click="handleReset">
+          <Icon class="mr-5px" icon="ep:refresh" />
+          重置
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
+  </ContentWrap>
+
+  <ContentWrap>
+    <!-- 工作项类型 -->
+    <ElTabs v-model="activeTab" class="workbench-tabs -mt-8px" @tab-change="handleTabChange">
+      <ElTabPane v-for="tab in tabs" :key="tab.value" :name="tab.value">
+        <template #label>
+          <ElBadge
+            :hidden="displayCountData[tab.countKey] === 0"
+            :value="displayCountData[tab.countKey]"
+          >
+            <span class="px-6px">{{ tab.label }}</span>
+          </ElBadge>
+        </template>
+      </ElTabPane>
+    </ElTabs>
+
+    <!-- 工作项列表 -->
+    <ElTable
+      v-if="activeTab !== PmsWorkbenchTab.ITERATION"
+      v-loading="loading"
+      :data="workItemList"
+      :show-overflow-tooltip="true"
+    >
+      <ElTableColumn align="center" label="ID" width="90">
+        <template #default="scope">#{{ scope.row.serialNumber }}</template>
+      </ElTableColumn>
+      <ElTableColumn label="标题" min-width="240">
+        <template #default="scope">
+          <ElButton link type="primary" @click="handleDetail(scope.row)">
+            {{ scope.row.name }}
+          </ElButton>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn align="center" label="优先级" width="120">
+        <template #default="scope">
+          <ElSelect
+            v-if="isQuickEditing(scope.row, 'priority')"
+            v-model="scope.row.priority"
+            @blur="cancelQuickEdit"
+            @change="handleQuickUpdate(scope.row, 'priority')"
+            @keyup.esc.stop="cancelQuickEdit"
+          >
+            <ElOption
+              v-for="option in priorityOptions"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
+          </ElSelect>
+          <ElButton
+            v-else-if="scope.row.writeStatus"
+            link
+            @click="startQuickEdit(scope.row, 'priority')"
+          >
+            {{ getDictLabel(DICT_TYPE.PMS_WORK_ITEM_PRIORITY, scope.row.priority) }}
+          </ElButton>
+          <span v-else>
+            {{ getDictLabel(DICT_TYPE.PMS_WORK_ITEM_PRIORITY, scope.row.priority) }}
+          </span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn align="center" label="状态" width="140">
+        <template #default="scope">
+          <ElSelect
+            v-if="isQuickEditing(scope.row, 'statusId')"
+            v-model="scope.row.statusId"
+            @blur="cancelQuickEdit"
+            @visible-change="getStatusOptions(scope.row, $event)"
+            @change="handleStatusChange(scope.row)"
+            @keyup.esc.stop="cancelQuickEdit"
+          >
+            <ElOption
+              v-for="status in getStatusOptionList(scope.row)"
+              :key="status.id"
+              :label="status.name"
+              :value="status.id"
+            />
+          </ElSelect>
+          <ElButton
+            v-else-if="scope.row.writeStatus"
+            link
+            @click="startQuickEdit(scope.row, 'statusId')"
+          >
+            {{ scope.row.statusName }}
+          </ElButton>
+          <span v-else>{{ scope.row.statusName }}</span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="处理人" min-width="150">
+        <template #default="scope">
+          <ElSelect
+            v-if="isQuickEditing(scope.row, 'assigneeUserId')"
+            v-model="scope.row.assigneeUserId"
+            clearable
+            filterable
+            @blur="cancelQuickEdit"
+            @visible-change="getMemberOptions(scope.row.projectId, $event)"
+            @change="handleQuickUpdate(scope.row, 'assigneeUserId')"
+            @keyup.esc.stop="cancelQuickEdit"
+          >
+            <ElOption
+              v-for="member in getMemberOptionList(scope.row)"
+              :key="member.userId"
+              :label="member.nickname"
+              :value="member.userId"
+            />
+          </ElSelect>
+          <ElButton
+            v-else-if="scope.row.writeStatus"
+            link
+            @click="startQuickEdit(scope.row, 'assigneeUserId')"
+          >
+            {{ scope.row.assigneeUserName || '未分配' }}
+          </ElButton>
+          <span v-else>{{ scope.row.assigneeUserName }}</span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="创建人" min-width="120" prop="creatorUserName" />
+      <ElTableColumn label="所属项目" min-width="180" prop="projectName" />
+      <ElTableColumn align="center" label="截止日期" width="190">
+        <template #default="scope">
+          <ElDatePicker
+            v-if="isQuickEditing(scope.row, 'endTime')"
+            v-model="scope.row.endTime"
+            class="!w-170px"
+            clearable
+            placeholder="截止日期"
+            type="datetime"
+            value-format="x"
+            @blur="cancelQuickEdit"
+            @change="handleQuickUpdate(scope.row, 'endTime')"
+            @keyup.esc.stop="cancelQuickEdit"
+          />
+          <ElButton
+            v-else-if="scope.row.writeStatus"
+            link
+            @click="startQuickEdit(scope.row, 'endTime')"
+          >
+            {{ formatDateTime(scope.row.endTime) || '未设置' }}
+          </ElButton>
+          <span v-else>{{ formatDateTime(scope.row.endTime) }}</span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn align="center" label="创建日期" width="180">
+        <template #default="scope">{{ formatDateTime(scope.row.createTime) }}</template>
+      </ElTableColumn>
+    </ElTable>
+
+    <!-- 迭代列表 -->
+    <ElTable v-else v-loading="loading" :data="iterationList" :show-overflow-tooltip="true">
+      <ElTableColumn align="center" label="ID" width="100" prop="id" />
+      <ElTableColumn label="标题" min-width="260">
+        <template #default="scope">
+          <ElButton link type="primary" @click="handleIterationDetail(scope.row)">
+            {{ scope.row.name }}
+          </ElButton>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn align="center" label="状态" width="120">
+        <template #default="scope">
+          {{ getDictLabel(DICT_TYPE.PMS_ITERATION_STATUS, scope.row.status) }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="所属项目" min-width="180" prop="projectName" />
+      <ElTableColumn align="center" label="开始日期" width="180">
+        <template #default="scope">{{ formatDateTime(scope.row.startTime) }}</template>
+      </ElTableColumn>
+      <ElTableColumn align="center" label="截止日期" width="180">
+        <template #default="scope">{{ formatDateTime(scope.row.endTime) }}</template>
+      </ElTableColumn>
+    </ElTable>
+
+    <!-- 分页 -->
+    <Pagination
+      v-model:limit="queryParams.pageSize"
+      v-model:page="queryParams.pageNo"
+      :total="total"
+      @pagination="getWorkbenchItemList"
+    />
+  </ContentWrap>
+
+  <!-- 工作项详情 -->
+  <WorkItemDetail ref="workItemDetailRef" @success="handleRefresh" />
+</template>
 
 <style lang="scss" scoped>
 .workbench-tabs {

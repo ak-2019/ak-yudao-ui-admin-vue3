@@ -1,0 +1,296 @@
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { SaleOrderItemVO } from '@/api/erp/sale/order'
+import type { ErpWarehouseRespVO } from '@/api/erp/stock/warehouse'
+
+import { getStockByProductAndWarehouse, getStockCount } from '@/api/erp/stock/stock'
+import { getSimpleWarehouseList } from '@/api/erp/stock/warehouse'
+import { formatYuan, multiplyAmount, percentToRatio, getSumValue, formatCount } from '@/utils'
+import { CommonStatusEnum } from '@/utils/constants'
+import { ErpWarehouseSelect } from '@/views/erp/stock/warehouse/components'
+
+const props = defineProps<{
+  items: any[]
+  disabled?: boolean
+}>()
+
+const formLoading = ref(false)
+const formData = ref<any[]>([])
+const formRules = reactive<FormRules<SaleOrderItemVO>>({
+  warehouseId: [{ required: true, message: '仓库不能为空', trigger: 'blur' }],
+  productId: [{ required: true, message: '产品不能为空', trigger: 'blur' }],
+  count: [
+    { required: true, message: '产品数量不能为空', trigger: 'blur' },
+    {
+      validator: (_rule, value, callback) => {
+        if (Number(value) > 0) {
+          callback()
+        } else {
+          callback(new Error('产品数量必须大于 0'))
+        }
+      },
+      trigger: 'blur'
+    }
+  ],
+  productPrice: [{ required: true, message: '产品单价不能为空', trigger: 'blur' }]
+})
+const formRef = ref<FormInstance>()
+const warehouseList = ref<ErpWarehouseRespVO[]>([])
+const defaultWarehouse = ref<ErpWarehouseRespVO>()
+
+watch(
+  () => props.items,
+  async (val) => {
+    val.forEach((item) => {
+      if (item.warehouseId == null) {
+        item.warehouseId = defaultWarehouse.value?.id
+      }
+      if (item.stockCount == null && item.warehouseId != null) {
+        setStockCount(item)
+      }
+    })
+    formData.value = val
+  },
+  { immediate: true }
+)
+
+watch(
+  () => formData.value,
+  (val) => {
+    if (!val || val.length === 0) {
+      return
+    }
+    val.forEach((item) => {
+      item.totalProductPrice = multiplyAmount(item.productPrice, item.count)
+      item.taxPrice = multiplyAmount(item.totalProductPrice, percentToRatio(item.taxPercent))
+      if (item.totalProductPrice != null) {
+        item.totalPrice = item.totalProductPrice + (item.taxPrice || 0)
+      } else {
+        item.totalPrice = undefined
+      }
+    })
+  },
+  { deep: true }
+)
+
+/** 合计 */
+function getSummaries(param: SummaryMethodProps) {
+  const { columns, data } = param
+  const sums: string[] = []
+  columns.forEach((column, index: number) => {
+    if (index === 0) {
+      sums[index] = '合计'
+      return
+    }
+    if (['count', 'totalProductPrice', 'taxPrice', 'totalPrice'].includes(column.property)) {
+      const sum = getSumValue(data.map((item) => Number(item[column.property])))
+      sums[index] = column.property === 'count' ? formatCount(sum) : formatYuan(sum)
+    } else {
+      sums[index] = ''
+    }
+  })
+
+  return sums
+}
+
+/** 移除销售出库项 */
+function handleRemove(index: number) {
+  formData.value.splice(index, 1)
+}
+
+/** 处理仓库变更 */
+function onChangeWarehouse(_warehouse: ErpWarehouseRespVO | undefined, row: any) {
+  setStockCount(row)
+}
+
+/** 加载库存 */
+async function setStockCount(row: any) {
+  if (!row.productId) {
+    return
+  }
+  const count =
+    row.warehouseId == null
+      ? await getStockCount(row.productId)
+      : (await getStockByProductAndWarehouse(row.productId, row.warehouseId))?.count
+  row.stockCount = count || 0
+}
+
+/** 校验销售出库项 */
+async function validate() {
+  return (await formRef.value?.validate(() => undefined)) ?? false
+}
+
+/** 初始化 */
+onMounted(async () => {
+  warehouseList.value = await getSimpleWarehouseList()
+  defaultWarehouse.value = warehouseList.value.find(
+    (item) => item.defaultStatus && item.status === CommonStatusEnum.ENABLE
+  )
+})
+
+defineExpose({ validate })
+</script>
+
+<template>
+  <ElForm
+    ref="formRef"
+    :model="formData"
+    :rules="formRules"
+    v-loading="formLoading"
+    label-width="0px"
+    :inline-message="true"
+    :disabled="disabled"
+  >
+    <ElTable :data="formData" show-summary :summary-method="getSummaries" class="-mt-10px">
+      <ElTableColumn label="序号" type="index" align="center" width="60" />
+      <ElTableColumn label="仓库名称" min-width="125">
+        <template #default="{ row, $index }">
+          <ElFormItem
+            :prop="`${$index}.warehouseId`"
+            :rules="formRules.warehouseId"
+            class="mb-0px!"
+          >
+            <ErpWarehouseSelect
+              v-model="row.warehouseId"
+              :options="warehouseList"
+              @change="onChangeWarehouse($event, row)"
+            />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="产品名称" min-width="180">
+        <template #default="{ row }">
+          <ElFormItem class="mb-0px!">
+            <ElInput disabled v-model="row.productName" />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="库存" min-width="100">
+        <template #default="{ row }">
+          <ElFormItem class="mb-0px!">
+            <ElInput disabled v-model="row.stockCount" :formatter="formatCount" />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="条码" min-width="150">
+        <template #default="{ row }">
+          <ElFormItem class="mb-0px!">
+            <ElInput disabled v-model="row.productBarCode" />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="单位" min-width="80">
+        <template #default="{ row }">
+          <ElFormItem class="mb-0px!">
+            <ElInput disabled v-model="row.productUnitName" />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn
+        label="原数量"
+        fixed="right"
+        min-width="80"
+        v-if="formData[0]?.totalCount != null"
+      >
+        <template #default="{ row }">
+          <ElFormItem class="mb-0px!">
+            <ElInput disabled v-model="row.totalCount" :formatter="formatCount" />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn
+        label="已出库"
+        fixed="right"
+        min-width="80"
+        v-if="formData[0]?.outCount != null"
+      >
+        <template #default="{ row }">
+          <ElFormItem class="mb-0px!">
+            <ElInput disabled v-model="row.outCount" :formatter="formatCount" />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="数量" prop="count" fixed="right" min-width="140">
+        <template #default="{ row, $index }">
+          <ElFormItem :prop="`${$index}.count`" :rules="formRules.count" class="mb-0px!">
+            <ElInputNumber
+              v-model="row.count"
+              controls-position="right"
+              :min="0.001"
+              :precision="3"
+              class="!w-100%"
+            />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="产品单价" fixed="right" min-width="120">
+        <template #default="{ row, $index }">
+          <ElFormItem
+            :prop="`${$index}.productPrice`"
+            :rules="formRules.productPrice"
+            class="mb-0px!"
+          >
+            <ElInputNumber
+              v-model="row.productPrice"
+              controls-position="right"
+              :min="0"
+              :precision="2"
+              class="!w-100%"
+            />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="金额" prop="totalProductPrice" fixed="right" min-width="100">
+        <template #default="{ row, $index }">
+          <ElFormItem :prop="`${$index}.totalProductPrice`" class="mb-0px!">
+            <ElInput disabled v-model="row.totalProductPrice" :formatter="formatYuan" />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="税率（%）" fixed="right" min-width="115">
+        <template #default="{ row, $index }">
+          <ElFormItem :prop="`${$index}.taxPercent`" class="mb-0px!">
+            <ElInputNumber
+              v-model="row.taxPercent"
+              controls-position="right"
+              :min="0"
+              :precision="2"
+              class="!w-100%"
+            />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="税额" prop="taxPrice" fixed="right" min-width="120">
+        <template #default="{ row, $index }">
+          <ElFormItem :prop="`${$index}.taxPrice`" class="mb-0px!">
+            <ElFormItem :prop="`${$index}.taxPrice`" class="mb-0px!">
+              <ElInput disabled v-model="row.taxPrice" :formatter="formatYuan" />
+            </ElFormItem>
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="税额合计" prop="totalPrice" fixed="right" min-width="100">
+        <template #default="{ row, $index }">
+          <ElFormItem :prop="`${$index}.totalPrice`" class="mb-0px!">
+            <ElInput disabled v-model="row.totalPrice" :formatter="formatYuan" />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="备注" min-width="150">
+        <template #default="{ row, $index }">
+          <ElFormItem :prop="`${$index}.remark`" class="mb-0px!">
+            <ElInput v-model="row.remark" placeholder="请输入备注" />
+          </ElFormItem>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn align="center" fixed="right" label="操作" width="60">
+        <template #default="{ $index }">
+          <ElButton :disabled="formData.length === 1" @click="handleRemove($index)" link>
+            —
+          </ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+  </ElForm>
+</template>

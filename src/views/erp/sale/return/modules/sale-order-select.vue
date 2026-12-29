@@ -1,0 +1,198 @@
+<!-- 可退货的订单列表 -->
+<script lang="ts" setup>
+import type { FormInstance } from 'element-plus'
+
+import type { ErpSaleOrderPageReqVO, ErpSaleOrderRespVO } from '@/api/erp/sale/order'
+
+import { getSaleOrderPage } from '@/api/erp/sale/order'
+import { yuanFormatter, countFormatter } from '@/utils'
+import { dateColumnFormatter } from '@/utils/date'
+import { ErpProductSelect } from '@/views/erp/product/product/components'
+
+defineOptions({ name: 'SaleOrderReturnEnableList' })
+const emit = defineEmits<{ success: [value: ErpSaleOrderRespVO] }>()
+
+const list = ref<ErpSaleOrderRespVO[]>([])
+const total = ref(0)
+const loading = ref(false)
+const dialogVisible = ref(false)
+const queryParams = reactive<ErpSaleOrderPageReqVO>({
+  pageNo: 1,
+  pageSize: 10,
+  no: undefined,
+  productId: undefined,
+  orderTime: [],
+  returnEnable: true
+})
+const queryFormRef = ref<FormInstance>()
+const currentRowValue = ref<number>()
+const currentRow = ref<ErpSaleOrderRespVO>()
+
+/** 选中订单 */
+function handleCurrentChange(row: ErpSaleOrderRespVO) {
+  currentRow.value = row
+}
+
+/** 打开弹窗 */
+async function open() {
+  dialogVisible.value = true
+  await nextTick() // 等待，避免 queryFormRef 为空
+  await handleReset()
+}
+
+/** 提交选择 */
+function submitForm() {
+  try {
+    emit('success', currentRow.value!)
+  } finally {
+    dialogVisible.value = false
+  }
+}
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    const data = await getSaleOrderPage(queryParams)
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 搜索列表 */
+function handleQuery() {
+  queryParams.pageNo = 1
+  currentRowValue.value = undefined
+  currentRow.value = undefined
+  handleRefresh()
+}
+
+/** 重置搜索条件 */
+function handleReset() {
+  queryFormRef.value?.resetFields()
+  handleQuery()
+}
+
+/** 供父组件打开选择器 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog
+    title="选择销售订单（仅展示可退货）"
+    v-model="dialogVisible"
+    :appendToBody="true"
+    :scroll="true"
+    width="1080"
+  >
+    <ContentWrap>
+      <!-- 搜索 -->
+      <ElForm
+        class="-mb-15px"
+        :model="queryParams"
+        ref="queryFormRef"
+        :inline="true"
+        label-width="68px"
+      >
+        <ElFormItem label="订单单号" prop="no">
+          <ElInput
+            v-model="queryParams.no"
+            placeholder="请输入订单单号"
+            clearable
+            @keyup.enter="handleQuery"
+            class="!w-160px"
+          />
+        </ElFormItem>
+        <ElFormItem label="产品" prop="productId">
+          <ErpProductSelect v-model="queryParams.productId" class="!w-160px" />
+        </ElFormItem>
+        <ElFormItem label="订单时间" prop="orderTime">
+          <ElDatePicker
+            v-model="queryParams.orderTime"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            type="daterange"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
+            class="!w-160px"
+          />
+        </ElFormItem>
+        <ElFormItem>
+          <ElButton @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</ElButton>
+          <ElButton @click="handleReset"><Icon icon="ep:refresh" class="mr-5px" /> 重置</ElButton>
+        </ElFormItem>
+      </ElForm>
+    </ContentWrap>
+
+    <!-- 列表 -->
+    <ContentWrap>
+      <ElTable v-loading="loading" :data="list" :show-overflow-tooltip="true" :stripe="true">
+        <ElTableColumn align="center" width="65">
+          <template #default="scope">
+            <ElRadio
+              :value="scope.row.id"
+              v-model="currentRowValue"
+              @change="handleCurrentChange(scope.row)"
+            >
+              &nbsp;
+            </ElRadio>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn min-width="180" label="订单单号" align="center" prop="no" />
+        <ElTableColumn label="客户" align="center" prop="customerName" />
+        <ElTableColumn label="产品信息" align="center" prop="productNames" min-width="200" />
+        <ElTableColumn
+          label="订单时间"
+          align="center"
+          prop="orderTime"
+          :formatter="dateColumnFormatter"
+          width="120px"
+        />
+        <ElTableColumn label="创建人" align="center" prop="creatorName" />
+        <ElTableColumn
+          label="总数量"
+          align="center"
+          prop="totalCount"
+          :formatter="countFormatter"
+        />
+        <ElTableColumn
+          label="出库数量"
+          align="center"
+          prop="outCount"
+          :formatter="countFormatter"
+        />
+        <ElTableColumn
+          label="退货数量"
+          align="center"
+          prop="returnCount"
+          :formatter="countFormatter"
+        />
+        <ElTableColumn
+          label="金额合计"
+          align="center"
+          prop="totalProductPrice"
+          :formatter="yuanFormatter"
+        />
+        <ElTableColumn
+          label="含税金额"
+          align="center"
+          prop="totalPrice"
+          :formatter="yuanFormatter"
+        />
+      </ElTable>
+      <!-- 分页 -->
+      <Pagination
+        v-model:limit="queryParams.pageSize"
+        v-model:page="queryParams.pageNo"
+        :total="total"
+        @pagination="handleRefresh"
+      />
+    </ContentWrap>
+    <template #footer>
+      <ElButton :disabled="!currentRow" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

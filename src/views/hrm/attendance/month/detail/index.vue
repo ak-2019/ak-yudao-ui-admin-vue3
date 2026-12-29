@@ -1,192 +1,24 @@
-<template>
-  <ContentWrap v-loading="loading">
-    <el-descriptions :column="4" border>
-      <el-descriptions-item label="员工">
-        {{ detail?.summary.employeeName || '-' }}
-      </el-descriptions-item>
-      <el-descriptions-item label="工号">
-        {{ detail?.summary.jobNumber || '-' }}
-      </el-descriptions-item>
-      <el-descriptions-item label="部门">
-        {{ detail?.summary.deptName || '-' }}
-      </el-descriptions-item>
-      <el-descriptions-item label="岗位">
-        {{ detail?.summary.postName || '-' }}
-      </el-descriptions-item>
-      <el-descriptions-item label="考勤组">
-        {{ detail?.summary.attendanceGroupName || '-' }}
-      </el-descriptions-item>
-      <el-descriptions-item label="入职时间">
-        {{ formatHrmDateTime(detail?.summary.entryTime) }}
-      </el-descriptions-item>
-      <el-descriptions-item label="员工状态">
-        <dict-tag
-          v-if="detail?.summary.employeeStatus !== undefined"
-          :type="DICT_TYPE.HRM_EMPLOYEE_STATUS"
-          :value="detail.summary.employeeStatus"
-        />
-        <span v-else>-</span>
-      </el-descriptions-item>
-      <el-descriptions-item label="工作城市">
-        {{ detail?.summary.workCity || '-' }}
-      </el-descriptions-item>
-      <el-descriptions-item label="月份">{{ yearMonth }}</el-descriptions-item>
-      <el-descriptions-item label="应出勤">
-        {{ detail?.summary.attendDays || 0 }} 天
-      </el-descriptions-item>
-      <el-descriptions-item label="实际出勤">
-        {{ formatHrmDays(detail?.summary.actualDays) }} 天
-      </el-descriptions-item>
-      <el-descriptions-item label="是否全勤">
-        {{ detail?.summary.fullAttendance ? '是' : '否' }}
-      </el-descriptions-item>
-      <el-descriptions-item label="迟到">
-        {{ detail?.summary.lateCount || 0 }} 次 / {{ detail?.summary.lateMinute || 0 }} 分钟
-      </el-descriptions-item>
-      <el-descriptions-item label="早退">
-        {{ detail?.summary.earlyCount || 0 }} 次 / {{ detail?.summary.earlyMinute || 0 }} 分钟
-      </el-descriptions-item>
-      <el-descriptions-item label="缺卡">
-        {{ detail?.summary.misscardCount || 0 }} 次
-      </el-descriptions-item>
-      <el-descriptions-item label="旷工">
-        {{ formatHrmDays(detail?.summary.absenteeismDays) }} 天
-      </el-descriptions-item>
-      <el-descriptions-item label="请假">
-        {{ formatHrmDays(detail?.summary.leaveDays) }} 天
-      </el-descriptions-item>
-      <el-descriptions-item label="考勤扣款">
-        {{ formatHrmMoney(detail?.summary.attendanceDeductAmount) }} 元
-      </el-descriptions-item>
-    </el-descriptions>
-  </ContentWrap>
-
-  <!-- 每日考勤日历 -->
-  <ContentWrap v-loading="loading">
-    <div class="mb-16px flex flex-wrap items-center justify-between gap-12px">
-      <span class="text-16px font-600">
-        {{ formatDate(`${yearMonth}-01`, 'YYYY 年 MM 月') }}
-      </span>
-      <el-radio-group v-model="dailyStatusFilter">
-        <el-radio-button v-for="item in dailyStatusOptions" :key="item.value" :value="item.value">
-          {{ item.label }}
-        </el-radio-button>
-      </el-radio-group>
-    </div>
-    <div class="overflow-x-auto">
-      <div
-        class="min-w-980px overflow-hidden border-l border-t border-[var(--el-border-color-lighter)]"
-      >
-        <div class="grid grid-cols-7 bg-[var(--el-fill-color-light)]">
-          <div
-            v-for="weekDay in HRM_WEEK_OPTIONS"
-            :key="weekDay.value"
-            class="border-b border-r border-[var(--el-border-color-lighter)] py-12px text-center font-600"
-          >
-            {{ weekDay.label }}
-          </div>
-        </div>
-        <div class="grid grid-cols-7">
-          <div
-            v-for="day in calendarDays"
-            :key="day.date"
-            class="min-h-150px border-b border-r border-[var(--el-border-color-lighter)] p-8px"
-            :class="{ 'bg-[var(--el-fill-color-lighter)]': !day.currentMonth }"
-          >
-            <div class="mb-8px flex items-center justify-between">
-              <span
-                :class="day.currentMonth ? 'font-600' : 'text-[var(--el-text-color-placeholder)]'"
-              >
-                {{ day.day }}
-              </span>
-              <el-tag
-                v-if="day.detail?.attendanceResult"
-                :type="getAttendanceResultType(day.detail.attendanceResult)"
-                size="small"
-                effect="light"
-              >
-                {{ day.detail.attendanceResult }}
-              </el-tag>
-            </div>
-            <template v-if="day.currentMonth && day.detail && isDailyDetailVisible(day.detail)">
-              <div class="mb-6px text-12px text-[var(--el-text-color-secondary)]">
-                {{ day.detail.shiftName || '未排班' }}
-              </div>
-              <div
-                v-for="clock in day.detail.clockList || []"
-                :key="clock.id || String(clock.clockTime)"
-                class="mb-4px flex items-center justify-between gap-6px text-12px"
-              >
-                <dict-tag :type="DICT_TYPE.HRM_ATTENDANCE_CLOCK_TYPE" :value="clock.type" />
-                <span class="flex-1 text-right">
-                  {{ formatDate(clock.clockTime, 'HH:mm') || '-' }}
-                </span>
-                <dict-tag
-                  :type="DICT_TYPE.HRM_ATTENDANCE_CLOCK_STATUS"
-                  :value="clock.status ?? ''"
-                />
-              </div>
-              <div
-                v-if="day.detail.leaveMinutes"
-                class="mt-4px text-12px text-[var(--el-color-info)]"
-              >
-                请假 {{ formatHrmDays(day.detail.leaveDays) }} 天
-              </div>
-            </template>
-          </div>
-        </div>
-      </div>
-    </div>
-  </ContentWrap>
-
-  <!-- 请假记录 -->
-  <ContentWrap title="请假记录">
-    <div class="mb-16px">
-      <el-select v-model="leaveTypeFilter" placeholder="请选择请假类型" clearable class="!w-240px">
-        <el-option
-          v-for="item in getStrDictOptions(DICT_TYPE.HRM_ATTENDANCE_LEAVE_TYPE)"
-          :key="item.value"
-          :label="item.label"
-          :value="item.value"
-        />
-      </el-select>
-    </div>
-    <el-table :data="filteredLeaveList" :show-overflow-tooltip="true">
-      <el-table-column label="类型" width="120">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.HRM_ATTENDANCE_LEAVE_TYPE" :value="scope.row.type" />
-        </template>
-      </el-table-column>
-      <el-table-column label="开始时间" width="180">
-        <template #default="scope">{{ formatHrmDateTime(scope.row.startTime) }}</template>
-      </el-table-column>
-      <el-table-column label="结束时间" width="180">
-        <template #default="scope">{{ formatHrmDateTime(scope.row.endTime) }}</template>
-      </el-table-column>
-      <el-table-column label="时长" width="100">
-        <template #default="scope">{{ formatHrmDays(scope.row.day) }} 天</template>
-      </el-table-column>
-      <el-table-column label="事由" prop="reason" min-width="180" />
-    </el-table>
-  </ContentWrap>
-</template>
-
+<!-- 月度考勤详情 -->
 <script lang="ts" setup>
-import { parseId } from '@/utils/id'
+import type {
+  HrmAttendanceDailyDetailRespVO,
+  HrmAttendanceMonthDetailRespVO
+} from '@/api/hrm/attendance/statistics'
 
 import dayjs from 'dayjs'
-import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
-import { formatDate } from '@/utils/formatTime'
-import * as AttendanceStatisticsApi from '@/api/hrm/attendance/statistics'
-import { HRM_WEEK_OPTIONS } from '@/views/hrm/utils/constants'
-import { formatHrmDateTime, formatHrmDays, formatHrmMoney } from '@/views/hrm/utils/format'
 
-/** 月度考勤详情 */
+import { parseId } from '@/utils'
+import { DICT_TYPE, HRM_WEEK_OPTIONS } from '@/utils/constants'
+import { getStringDictOptions } from '@/utils/dict'
+import { formatDate } from '@/utils/date'
+import { getAttendanceMonthDetail } from '@/api/hrm/attendance/statistics'
+import { formatHrmDateTime, formatHrmDays, formatHrmMoney } from '@/views/hrm/utils'
+
 defineOptions({ name: 'HrmAttendanceMonthDetail' })
 
 const route = useRoute() // 当前路由
 const loading = ref(false) // 详情的加载中
-const detail = ref<AttendanceStatisticsApi.HrmAttendanceMonthDetailVO>() // 月度考勤详情
+const detail = ref<HrmAttendanceMonthDetailRespVO>() // 月度考勤详情
 const dailyStatusFilter = ref('all') // 每日考勤状态筛选
 const leaveTypeFilter = ref<string>() // 请假类型筛选
 const employeeId = computed(() => parseId(route.params.employeeId)) // 员工编号
@@ -238,7 +70,7 @@ async function getDetail() {
   }
   loading.value = true
   try {
-    detail.value = await AttendanceStatisticsApi.getAttendanceMonthDetail({
+    detail.value = await getAttendanceMonthDetail({
       employeeId: employeeId.value,
       year: year.value,
       month: month.value
@@ -249,7 +81,7 @@ async function getDetail() {
 }
 
 /** 判断每日考勤明细是否符合筛选条件 */
-function isDailyDetailVisible(item: AttendanceStatisticsApi.HrmAttendanceDailyDetailVO) {
+function isDailyDetailVisible(item: HrmAttendanceDailyDetailRespVO) {
   switch (dailyStatusFilter.value) {
     case 'attendance':
       return item.clockList?.length > 0
@@ -281,7 +113,167 @@ function getAttendanceResultType(result?: string): 'success' | 'warning' | 'dang
 }
 
 /** 初始化 */
-onMounted(() => {
-  getDetail()
-})
+onMounted(getDetail)
 </script>
+
+<template>
+  <ContentWrap v-loading="loading">
+    <ElDescriptions :column="4" border>
+      <ElDescriptionsItem label="员工">{{ detail?.summary.employeeName }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="工号">{{ detail?.summary.jobNumber }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="部门">{{ detail?.summary.deptName }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="岗位">{{ detail?.summary.postName }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="考勤组">
+        {{ detail?.summary.attendanceGroupName }}
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="入职时间">
+        {{ formatHrmDateTime(detail?.summary.entryTime) }}
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="员工状态">
+        <DictTag
+          v-if="detail?.summary.employeeStatus !== undefined"
+          :type="DICT_TYPE.HRM_EMPLOYEE_STATUS"
+          :value="detail.summary.employeeStatus"
+        />
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="工作城市">{{ detail?.summary.workCity }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="月份">{{ yearMonth }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="应出勤">
+        {{ detail?.summary.attendDays || 0 }} 天
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="实际出勤">
+        {{ formatHrmDays(detail?.summary.actualDays) }} 天
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="是否全勤">
+        {{ detail?.summary.fullAttendance ? '是' : '否' }}
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="迟到">
+        {{ detail?.summary.lateCount || 0 }} 次 / {{ detail?.summary.lateMinute || 0 }} 分钟
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="早退">
+        {{ detail?.summary.earlyCount || 0 }} 次 / {{ detail?.summary.earlyMinute || 0 }} 分钟
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="缺卡">
+        {{ detail?.summary.misscardCount || 0 }} 次
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="旷工">
+        {{ formatHrmDays(detail?.summary.absenteeismDays) }} 天
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="请假">
+        {{ formatHrmDays(detail?.summary.leaveDays) }} 天
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="考勤扣款">
+        {{ formatHrmMoney(detail?.summary.attendanceDeductAmount) }} 元
+      </ElDescriptionsItem>
+    </ElDescriptions>
+  </ContentWrap>
+
+  <!-- 每日考勤日历 -->
+  <ContentWrap v-loading="loading">
+    <div class="mb-16px flex flex-wrap items-center justify-between gap-12px">
+      <span class="text-16px font-600">
+        {{ formatDate(`${yearMonth}-01`, 'YYYY 年 MM 月') }}
+      </span>
+      <ElRadioGroup v-model="dailyStatusFilter">
+        <ElRadioButton v-for="item in dailyStatusOptions" :key="item.value" :value="item.value">
+          {{ item.label }}
+        </ElRadioButton>
+      </ElRadioGroup>
+    </div>
+    <div class="overflow-x-auto">
+      <div
+        class="min-w-980px overflow-hidden border-l border-t border-[var(--el-border-color-lighter)]"
+      >
+        <div class="grid grid-cols-7 bg-[var(--el-fill-color-light)]">
+          <div
+            v-for="weekDay in HRM_WEEK_OPTIONS"
+            :key="weekDay.value"
+            class="border-b border-r border-[var(--el-border-color-lighter)] py-12px text-center font-600"
+          >
+            {{ weekDay.label }}
+          </div>
+        </div>
+        <div class="grid grid-cols-7">
+          <div
+            v-for="day in calendarDays"
+            :key="day.date"
+            class="min-h-150px border-b border-r border-[var(--el-border-color-lighter)] p-8px"
+            :class="{ 'bg-[var(--el-fill-color-lighter)]': !day.currentMonth }"
+          >
+            <div class="mb-8px flex items-center justify-between">
+              <span
+                :class="day.currentMonth ? 'font-600' : 'text-[var(--el-text-color-placeholder)]'"
+              >
+                {{ day.day }}
+              </span>
+              <ElTag
+                v-if="day.detail?.attendanceResult"
+                :type="getAttendanceResultType(day.detail.attendanceResult)"
+                size="small"
+                effect="light"
+              >
+                {{ day.detail.attendanceResult }}
+              </ElTag>
+            </div>
+            <template v-if="day.currentMonth && day.detail && isDailyDetailVisible(day.detail)">
+              <div class="mb-6px text-12px text-[var(--el-text-color-secondary)]">
+                {{ day.detail.shiftName || '未排班' }}
+              </div>
+              <div
+                v-for="clock in day.detail.clockList || []"
+                :key="clock.id || String(clock.clockTime)"
+                class="mb-4px flex items-center justify-between gap-6px text-12px"
+              >
+                <DictTag :type="DICT_TYPE.HRM_ATTENDANCE_CLOCK_TYPE" :value="clock.type" />
+                <span class="flex-1 text-right">
+                  {{ formatDate(clock.clockTime, 'HH:mm') }}
+                </span>
+                <DictTag
+                  :type="DICT_TYPE.HRM_ATTENDANCE_CLOCK_STATUS"
+                  :value="clock.status ?? ''"
+                />
+              </div>
+              <div
+                v-if="day.detail.leaveMinutes"
+                class="mt-4px text-12px text-[var(--el-color-info)]"
+              >
+                请假 {{ formatHrmDays(day.detail.leaveDays) }} 天
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ContentWrap>
+
+  <!-- 请假记录 -->
+  <ContentWrap title="请假记录">
+    <div class="mb-16px">
+      <ElSelect v-model="leaveTypeFilter" placeholder="请选择请假类型" clearable class="!w-240px">
+        <ElOption
+          v-for="item in getStringDictOptions(DICT_TYPE.HRM_ATTENDANCE_LEAVE_TYPE)"
+          :key="item.value"
+          :label="item.label"
+          :value="item.value"
+        />
+      </ElSelect>
+    </div>
+    <ElTable :data="filteredLeaveList" :show-overflow-tooltip="true">
+      <ElTableColumn label="类型" width="120">
+        <template #default="scope">
+          <DictTag :type="DICT_TYPE.HRM_ATTENDANCE_LEAVE_TYPE" :value="scope.row.type" />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="开始时间" width="180">
+        <template #default="scope">{{ formatHrmDateTime(scope.row.startTime) }}</template>
+      </ElTableColumn>
+      <ElTableColumn label="结束时间" width="180">
+        <template #default="scope">{{ formatHrmDateTime(scope.row.endTime) }}</template>
+      </ElTableColumn>
+      <ElTableColumn label="时长" width="100">
+        <template #default="scope">{{ formatHrmDays(scope.row.day) }} 天</template>
+      </ElTableColumn>
+      <ElTableColumn label="事由" prop="reason" min-width="180" />
+    </ElTable>
+  </ContentWrap>
+</template>

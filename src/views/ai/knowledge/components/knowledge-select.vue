@@ -1,0 +1,56 @@
+<!-- AI 知识库选择器：当前用户可用的（本人的，或已公开且启用的） -->
+<script lang="ts" setup>
+import type { AiKnowledgeRespVO } from '@/api/ai/knowledge'
+
+import { getSimpleKnowledgeList } from '@/api/ai/knowledge'
+
+defineOptions({ name: 'AiKnowledgeSelect', inheritAttrs: false })
+
+const props = withDefaults(
+  defineProps<{
+    modelValue?: number | number[]
+    placeholder?: string
+  }>(),
+  {
+    placeholder: '请选择知识库'
+  }
+)
+const emit = defineEmits<{
+  'update:modelValue': [value: number | number[] | undefined]
+}>()
+
+const list = ref<Pick<AiKnowledgeRespVO, 'id' | 'name'>[]>([])
+const selectValue = computed({
+  get: () => props.modelValue,
+  set: (value) => emit('update:modelValue', value)
+})
+
+/** 格式化选中值 */
+function format(value?: number | number[]) {
+  const ids = arguments.length > 0 ? value : props.modelValue
+  return (Array.isArray(ids) ? ids : [ids])
+    .map((id) => list.value.find((item) => item.id === id)?.name)
+    .filter(Boolean)
+    .join('、')
+}
+
+/** 初始化 */
+onMounted(async () => {
+  list.value = await getSimpleKnowledgeList()
+})
+
+/** 供父组件获取选项的显示文本 */
+defineExpose({ format })
+</script>
+
+<template>
+  <ElSelect
+    v-bind="$attrs"
+    v-model="selectValue"
+    :placeholder="placeholder"
+    class="w-1/1"
+    filterable
+  >
+    <ElOption v-for="item in list" :key="item.id" :label="item.name" :value="item.id!" />
+  </ElSelect>
+</template>

@@ -1,130 +1,67 @@
-<template>
-  <doc-alert title="公众号图文" url="https://doc.iocoder.cn/mp/article/" />
-
-  <!-- 搜索工作栏 -->
-  <ContentWrap>
-    <el-form
-      class="-mb-15px"
-      :model="queryParams"
-      ref="queryFormRef"
-      :inline="true"
-      label-width="68px"
-    >
-      <el-form-item label="公众号" prop="accountId">
-        <WxAccountSelect @change="onAccountChanged" />
-      </el-form-item>
-      <el-form-item>
-        <el-button
-          type="primary"
-          plain
-          @click="handleAdd"
-          v-hasPermi="['mp:draft:create']"
-          :disabled="accountId === 0"
-        >
-          <Icon icon="ep:plus" />新增
-        </el-button>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap>
-    <DraftTable
-      :loading="loading"
-      :list="list"
-      @update="onUpdate"
-      @delete="onDelete"
-      @publish="onPublish"
-    />
-    <!-- 分页记录 -->
-    <Pagination
-      :total="total"
-      v-model:page="queryParams.pageNo"
-      v-model:limit="queryParams.pageSize"
-      @pagination="getList"
-    />
-  </ContentWrap>
-
-  <!-- 添加或修改草稿对话框 -->
-  <el-dialog
-    :title="isCreating ? '新建图文' : '修改图文'"
-    width="80%"
-    v-model="showDialog"
-    :before-close="onBeforeDialogClose"
-    destroy-on-close
-  >
-    <NewsForm v-model="newsList" v-loading="isSubmitting" :is-creating="isCreating" />
-    <template #footer>
-      <el-button @click="showDialog = false">取 消</el-button>
-      <el-button type="primary" @click="onSubmitNewsItem">提 交</el-button>
-    </template>
-  </el-dialog>
-</template>
-
+<!-- 公众号草稿列表页 -->
 <script lang="ts" setup>
-import WxAccountSelect from '@/views/mp/components/wx-account-select'
-import * as MpDraftApi from '@/api/mp/draft'
-import * as MpFreePublishApi from '@/api/mp/freePublish'
-import {
-  type Article,
-  type NewsItem,
-  NewsForm,
-  DraftTable,
-  createEmptyNewsItem
-} from './components/'
+import type { MpDraftItem, MpDraftPageReqVO } from '@/api/mp/draft'
+
+import type { NewsItem } from './modules/types'
+
+import { createDraft, deleteDraft, getDraftPage, updateDraft } from '@/api/mp/draft'
+import { submitFreePublish } from '@/api/mp/free-publish'
+import { MpAccountSelect } from '@/views/mp/account/components'
+
+import DraftTable from './modules/draft-table.vue'
+import NewsForm from './modules/news-form.vue'
+import { createEmptyNewsItem } from './modules/types'
 // import drafts from './mock' // 可以用改本地数据模拟，避免API调用超限
 
 defineOptions({ name: 'MpDraft' })
 
-const message = useMessage() // 消息
+const message = useMessage()
 
 const accountId = ref(-1)
 provide('accountId', accountId)
 
-const loading = ref(true) // 列表的加载中
-const list = ref<any[]>([]) // 列表的数据
-const total = ref(0) // 列表的总页数
-
-const queryParams = reactive({
+const loading = ref(true)
+const list = ref<MpDraftItem[]>([])
+const total = ref(0)
+const queryParams = reactive<MpDraftPageReqVO>({
   pageNo: 1,
   pageSize: 10,
-  accountId: accountId
+  accountId: -1
 })
 
-// ========== 草稿新建 or 修改 ==========
 const showDialog = ref(false)
 const newsList = ref<NewsItem[]>([])
-const mediaId = ref('')
+const mediaId = ref('') // 编辑中的草稿素材编号
 const isCreating = ref(true)
 const isSubmitting = ref(false)
 
-/** 侦听公众号变化 **/
-const onAccountChanged = (id: number) => {
+/** 切换公众号 */
+function onAccountChanged(id: number) {
   accountId.value = id
+  queryParams.accountId = id
   queryParams.pageNo = 1
-  getList()
+  handleRefresh()
 }
 
-// 关闭弹窗
-const onBeforeDialogClose = async (onDone: () => void) => {
+/** 关闭弹窗前确认 */
+async function onBeforeDialogClose(onDone: () => void) {
   try {
     await message.confirm('修改内容可能还未保存，确定关闭吗?')
-    onDone()
   } catch {
-    //
+    return
   }
+  onDone()
 }
 
-// ======================== 列表查询 ========================
-/** 查询列表 */
-const getList = async () => {
+/** 刷新列表 */
+async function handleRefresh() {
   loading.value = true
   try {
-    const drafts = await MpDraftApi.getDraftPage(queryParams)
+    const drafts = await getDraftPage(queryParams)
     drafts.list.forEach((draft) => {
       const newsList = draft.content.newsItem
       // 将 thumbUrl 转成 picUrl，保证 wx-news 组件可以预览封面
-      newsList.forEach((item) => {
+      newsList.forEach((item: NewsItem) => {
         item.picUrl = item.thumbUrl
       })
     })
@@ -135,42 +72,41 @@ const getList = async () => {
   }
 }
 
-// ======================== 新增/修改草稿 ========================
-/** 新增按钮操作 */
-const handleAdd = () => {
+/** 新增草稿 */
+function handleCreate() {
   isCreating.value = true
   newsList.value = [createEmptyNewsItem()]
   showDialog.value = true
 }
 
-/** 更新按钮操作 */
-const onUpdate = (item: Article) => {
+/** 编辑草稿 */
+function handleUpdate(item: MpDraftItem) {
   mediaId.value = item.mediaId
   newsList.value = JSON.parse(JSON.stringify(item.content.newsItem))
   isCreating.value = false
   showDialog.value = true
 }
 
-/** 提交按钮 */
-const onSubmitNewsItem = async () => {
+/** 提交草稿 */
+async function submitForm() {
   isSubmitting.value = true
   try {
     if (isCreating.value) {
-      await MpDraftApi.createDraft(accountId.value, newsList.value)
+      await createDraft(accountId.value, newsList.value)
       message.notifySuccess('新增成功')
     } else {
-      await MpDraftApi.updateDraft(accountId.value, mediaId.value, newsList.value)
+      await updateDraft(accountId.value, mediaId.value, newsList.value)
       message.notifySuccess('更新成功')
     }
   } finally {
     showDialog.value = false
     isSubmitting.value = false
-    await getList()
+    await handleRefresh()
   }
 }
 
-// ======================== 草稿箱发布 ========================
-const onPublish = async (item: Article) => {
+/** 发布草稿 */
+async function handlePublish(item: MpDraftItem) {
   const mediaId = item.mediaId
   const content =
     '你正在通过发布的方式发表内容。 发布不占用群发次数，一天可多次发布。' +
@@ -178,27 +114,90 @@ const onPublish = async (item: Article) => {
     '发布后，你可以前往发表记录获取链接，也可以将发布内容添加到自定义菜单、自动回复、话题和页面模板中。'
   try {
     await message.confirm(content)
-    await MpFreePublishApi.submitFreePublish(accountId.value, mediaId)
-    message.notifySuccess('发布成功')
-    await getList()
   } catch {
-    //
+    return
   }
+  await submitFreePublish(accountId.value, mediaId)
+  message.notifySuccess('发布成功')
+  await handleRefresh()
 }
 
-/** 删除按钮操作 */
-const onDelete = async (item: Article) => {
+/** 删除草稿 */
+async function handleDelete(item: MpDraftItem) {
   const mediaId = item.mediaId
   try {
     await message.confirm('此操作将永久删除该草稿, 是否继续?')
-    await MpDraftApi.deleteDraft(accountId.value, mediaId)
-    message.notifySuccess('删除成功')
-    await getList()
   } catch {
-    //
+    return
   }
+  await deleteDraft(accountId.value, mediaId)
+  message.notifySuccess('删除成功')
+  await handleRefresh()
 }
 </script>
+
+<template>
+  <DocAlert title="公众号图文" url="https://doc.iocoder.cn/mp/article/" />
+
+  <!-- 搜索工作栏 -->
+  <ContentWrap>
+    <ElForm
+      class="-mb-15px"
+      :model="queryParams"
+      ref="queryFormRef"
+      :inline="true"
+      label-width="68px"
+    >
+      <ElFormItem label="公众号" prop="accountId">
+        <MpAccountSelect auto-select @change="onAccountChanged" />
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton
+          type="primary"
+          plain
+          @click="handleCreate"
+          v-hasPermi="['mp:draft:create']"
+          :disabled="accountId === -1"
+        >
+          <Icon icon="ep:plus" />新增
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
+  </ContentWrap>
+
+  <!-- 列表 -->
+  <ContentWrap>
+    <DraftTable
+      :loading="loading"
+      :list="list"
+      @update="handleUpdate"
+      @delete="handleDelete"
+      @publish="handlePublish"
+    />
+    <!-- 分页记录 -->
+    <Pagination
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      @pagination="handleRefresh"
+    />
+  </ContentWrap>
+
+  <!-- 添加或修改草稿对话框 -->
+  <ElDialog
+    :title="isCreating ? '新增图文' : '编辑图文'"
+    width="80%"
+    v-model="showDialog"
+    :before-close="onBeforeDialogClose"
+    destroy-on-close
+  >
+    <NewsForm v-model="newsList" v-loading="isSubmitting" :is-creating="isCreating" />
+    <template #footer>
+      <ElButton @click="showDialog = false">取 消</ElButton>
+      <ElButton type="primary" @click="submitForm">提 交</ElButton>
+    </template>
+  </ElDialog>
+</template>
 
 <style lang="scss" scoped>
 .pagination {

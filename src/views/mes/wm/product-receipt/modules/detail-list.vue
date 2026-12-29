@@ -1,0 +1,77 @@
+<!-- 产品入库单明细列表（展开行内嵌子组件） -->
+<script lang="ts" setup>
+import type { MesWmProductReceiptDetailRespVO } from '@/api/mes/wm/product-receipt/detail'
+
+import {
+  deleteProductReceiptDetail,
+  getProductReceiptDetailListByLineId
+} from '@/api/mes/wm/product-receipt/detail'
+
+defineOptions({ name: 'ProductReceiptDetailList' })
+
+const props = defineProps<{
+  receiptId: number
+  lineId: number
+  itemId: number
+  formType: string
+}>()
+
+const emit = defineEmits<{ 'edit-detail': [detailId?: number] }>()
+
+const message = useMessage()
+
+const loading = ref(false)
+const list = ref<MesWmProductReceiptDetailRespVO[]>([])
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    list.value = await getProductReceiptDetailListByLineId(props.lineId)
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 删除上架明细 */
+async function handleDelete(detailId: number) {
+  try {
+    await message.delConfirm()
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteProductReceiptDetail(detailId)
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
+}
+
+/** 初始化：延迟加载，展开时才触发 */
+onMounted(handleRefresh)
+
+defineExpose({ handleRefresh })
+</script>
+
+<template>
+  <div class="pl-60px pr-20px py-10px">
+    <ElTable v-loading="loading" :data="list" border size="small">
+      <ElTableColumn label="仓库名称" align="center" prop="warehouseName" min-width="100" />
+      <ElTableColumn label="库区名称" align="center" prop="locationName" min-width="100" />
+      <ElTableColumn label="库位名称" align="center" prop="areaName" min-width="100" />
+      <ElTableColumn label="数量" align="center" prop="quantity" width="100" />
+      <ElTableColumn
+        v-if="props.formType === 'stock'"
+        label="操作"
+        align="center"
+        width="120"
+        fixed="right"
+      >
+        <template #default="scope">
+          <ElButton link type="primary" @click="emit('edit-detail', scope.row.id)"> 编辑 </ElButton>
+          <ElButton link type="danger" @click="handleDelete(scope.row.id)">删除</ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+  </div>
+</template>

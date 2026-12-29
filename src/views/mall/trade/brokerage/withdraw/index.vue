@@ -1,84 +1,197 @@
+<!-- 佣金提现列表页 -->
+<script setup lang="ts">
+import type { FormInstance } from 'element-plus'
+
+import type {
+  BrokerageWithdrawPageReqVO,
+  BrokerageWithdrawRespVO
+} from '@/api/mall/trade/brokerage/withdraw'
+
+import {
+  approveBrokerageWithdraw,
+  getBrokerageWithdrawPage
+} from '@/api/mall/trade/brokerage/withdraw'
+import { formatFenToYuan } from '@/utils'
+import {
+  DICT_TYPE,
+  BrokerageWithdrawStatusEnum,
+  BrokerageWithdrawTypeEnum
+} from '@/utils/constants'
+import { getIntDictOptions, getStringDictOptions } from '@/utils/dict'
+import { formatDateTime, dateTimeColumnFormatter } from '@/utils/date'
+
+import BrokerageWithdrawRejectForm from './modules/reject-form.vue'
+
+defineOptions({ name: 'TradeBrokerageWithdraw' })
+
+const { t } = useI18n()
+const message = useMessage()
+
+const loading = ref(true)
+const total = ref(0)
+const list = ref<BrokerageWithdrawRespVO[]>([])
+const queryParams = reactive<BrokerageWithdrawPageReqVO>({
+  pageNo: 1,
+  pageSize: 10,
+  userId: undefined,
+  type: undefined,
+  userName: undefined,
+  userAccount: undefined,
+  bankName: undefined,
+  status: undefined,
+  createTime: []
+})
+const queryFormRef = ref<FormInstance>()
+const formRef = ref<InstanceType<typeof BrokerageWithdrawRejectForm>>()
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    const data = await getBrokerageWithdrawPage(queryParams)
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 搜索列表 */
+function handleQuery() {
+  queryParams.pageNo = 1
+  handleRefresh()
+}
+
+/** 重置搜索条件 */
+function handleReset() {
+  queryFormRef.value!.resetFields()
+  handleQuery()
+}
+
+/** 驳回佣金提现 */
+function handleReject(id: number) {
+  formRef.value!.open(id)
+}
+
+/** 审核通过 */
+async function handleApprove(id: number) {
+  try {
+    await message.confirm('确定要审核通过吗？')
+  } catch {
+    return
+  }
+  loading.value = true
+  try {
+    await approveBrokerageWithdraw(id)
+    await message.success(t('common.success'))
+    await handleRefresh()
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 重新转账 */
+async function handleRetryTransfer(id: number) {
+  try {
+    await message.confirm('确定要重新转账吗？')
+  } catch {
+    return
+  }
+  loading.value = true
+  try {
+    await approveBrokerageWithdraw(id)
+    await message.success(t('common.success'))
+    await handleRefresh()
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 初始化 */
+onMounted(handleRefresh)
+</script>
+
 <template>
-  <doc-alert title="【交易】分销返佣" url="https://doc.iocoder.cn/mall/trade-brokerage/" />
+  <DocAlert title="【交易】分销返佣" url="https://doc.iocoder.cn/mall/trade-brokerage/" />
 
   <ContentWrap>
-    <!-- 搜索工作栏 -->
-    <el-form
+    <!-- 搜索 -->
+    <ElForm
       class="-mb-15px"
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
       label-width="68px"
     >
-      <el-form-item label="用户编号" prop="userId">
-        <el-input
+      <ElFormItem label="用户编号" prop="userId">
+        <ElInput
           v-model="queryParams.userId"
           placeholder="请输入用户编号"
           clearable
           @keyup.enter="handleQuery"
           class="!w-240px"
         />
-      </el-form-item>
-      <el-form-item label="提现类型" prop="type">
-        <el-select
+      </ElFormItem>
+      <ElFormItem label="提现类型" prop="type">
+        <ElSelect
           v-model="queryParams.type"
           placeholder="请选择提现类型"
           clearable
           class="!w-240px"
         >
-          <el-option
+          <ElOption
             v-for="dict in getIntDictOptions(DICT_TYPE.BROKERAGE_WITHDRAW_TYPE)"
             :key="dict.value"
             :label="dict.label"
             :value="dict.value"
           />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="账号" prop="userAccount">
-        <el-input
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="账号" prop="userAccount">
+        <ElInput
           v-model="queryParams.userAccount"
           placeholder="请输入账号"
           clearable
           @keyup.enter="handleQuery"
           class="!w-240px"
         />
-      </el-form-item>
-      <el-form-item label="真实名字" prop="userName">
-        <el-input
+      </ElFormItem>
+      <ElFormItem label="真实名字" prop="userName">
+        <ElInput
           v-model="queryParams.userName"
           placeholder="请输入真实名字"
           clearable
           @keyup.enter="handleQuery"
           class="!w-240px"
         />
-      </el-form-item>
-      <el-form-item label="提现银行" prop="bankName">
-        <el-select
+      </ElFormItem>
+      <ElFormItem label="提现银行" prop="bankName">
+        <ElSelect
           v-model="queryParams.bankName"
           placeholder="请选择提现银行"
           clearable
           class="!w-240px"
         >
-          <el-option
-            v-for="dict in getStrDictOptions(DICT_TYPE.BROKERAGE_BANK_NAME)"
+          <ElOption
+            v-for="dict in getStringDictOptions(DICT_TYPE.BROKERAGE_BANK_NAME)"
             :key="dict.value"
             :label="dict.label"
             :value="dict.value"
           />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" placeholder="请选择状态" clearable class="!w-240px">
-          <el-option
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="状态" prop="status">
+        <ElSelect v-model="queryParams.status" placeholder="请选择状态" clearable class="!w-240px">
+          <ElOption
             v-for="dict in getIntDictOptions(DICT_TYPE.BROKERAGE_WITHDRAW_STATUS)"
             :key="dict.value"
             :label="dict.label"
             :value="dict.value"
           />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="申请时间" prop="createTime">
-        <el-date-picker
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="申请时间" prop="createTime">
+        <ElDatePicker
           v-model="queryParams.createTime"
           value-format="YYYY-MM-DD HH:mm:ss"
           type="daterange"
@@ -87,36 +200,36 @@
           :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
           class="!w-240px"
         />
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-      </el-form-item>
-    </el-form>
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</ElButton>
+        <ElButton @click="handleReset"><Icon icon="ep:refresh" class="mr-5px" /> 重置</ElButton>
+      </ElFormItem>
+    </ElForm>
   </ContentWrap>
 
   <!-- 列表 -->
   <ContentWrap>
-    <el-table v-loading="loading" :data="list" :stripe="true" :show-overflow-tooltip="true">
-      <el-table-column label="编号" align="left" prop="id" min-width="60px" />
-      <el-table-column label="用户信息" align="left" min-width="120px">
+    <ElTable v-loading="loading" :data="list" :stripe="true" :show-overflow-tooltip="true">
+      <ElTableColumn label="编号" align="left" prop="id" min-width="60px" />
+      <ElTableColumn label="用户信息" align="left" min-width="120px">
         <template #default="scope">
           <div>编号：{{ scope.row.userId }}</div>
           <div>昵称：{{ scope.row.userNickname }}</div>
         </template>
-      </el-table-column>
-      <el-table-column label="提现金额" align="left" prop="price" min-width="80px">
+      </ElTableColumn>
+      <ElTableColumn label="提现金额" align="left" prop="price" min-width="80px">
         <template #default="scope">
-          <div>金　额：￥{{ fenToYuan(scope.row.price) }}</div>
-          <div>手续费：￥{{ fenToYuan(scope.row.feePrice) }}</div>
+          <div>金　额：￥{{ formatFenToYuan(scope.row.price) }}</div>
+          <div>手续费：￥{{ formatFenToYuan(scope.row.feePrice) }}</div>
         </template>
-      </el-table-column>
-      <el-table-column label="提现方式" align="left" prop="type" min-width="80px">
+      </ElTableColumn>
+      <ElTableColumn label="提现方式" align="left" prop="type" min-width="80px">
         <template #default="scope">
-          <dict-tag :type="DICT_TYPE.BROKERAGE_WITHDRAW_TYPE" :value="scope.row.type" />
+          <DictTag :type="DICT_TYPE.BROKERAGE_WITHDRAW_TYPE" :value="scope.row.type" />
         </template>
-      </el-table-column>
-      <el-table-column label="提现信息" align="left" min-width="120px">
+      </ElTableColumn>
+      <ElTableColumn label="提现信息" align="left" min-width="120px">
         <template #default="scope">
           <div v-if="scope.row.type === BrokerageWithdrawTypeEnum.WALLET.type">-</div>
           <div v-else>
@@ -126,13 +239,13 @@
           <template v-if="scope.row.type === BrokerageWithdrawTypeEnum.BANK.type">
             <div>
               银行名称：
-              <dict-tag :type="DICT_TYPE.BROKERAGE_BANK_NAME" :value="scope.row.bankName" />
+              <DictTag :type="DICT_TYPE.BROKERAGE_BANK_NAME" :value="scope.row.bankName" />
             </div>
             <div>开户地址：{{ scope.row.bankAddress }}</div>
           </template>
           <div v-if="scope.row.qrCodeUrl" class="mt-2">
             <div>收款码：</div>
-            <el-image
+            <ElImage
               :src="scope.row.qrCodeUrl"
               class="h-40px w-40px"
               :preview-src-list="[scope.row.qrCodeUrl]"
@@ -140,20 +253,20 @@
             />
           </div>
         </template>
-      </el-table-column>
-      <el-table-column
+      </ElTableColumn>
+      <ElTableColumn
         label="申请时间"
         align="left"
         prop="createTime"
-        :formatter="dateFormatter"
+        :formatter="dateTimeColumnFormatter"
         width="180px"
       />
-      <el-table-column label="备注" align="left" prop="remark" />
-      <el-table-column label="状态" align="left" prop="status" min-width="120px">
+      <ElTableColumn label="备注" align="left" prop="remark" />
+      <ElTableColumn label="状态" align="left" prop="status" min-width="120px">
         <template #default="scope">
-          <dict-tag :type="DICT_TYPE.BROKERAGE_WITHDRAW_STATUS" :value="scope.row.status" />
+          <DictTag :type="DICT_TYPE.BROKERAGE_WITHDRAW_STATUS" :value="scope.row.status" />
           <div v-if="scope.row.auditTime" class="text-xs">
-            时间：{{ formatDate(scope.row.auditTime) }}
+            时间：{{ formatDateTime(scope.row.auditTime) }}
           </div>
           <div v-if="scope.row.auditReason" class="text-xs">
             审核原因：{{ scope.row.auditReason }}
@@ -163,8 +276,8 @@
             转账失败原因：{{ scope.row.transferErrorMsg }}
           </div>
         </template>
-      </el-table-column>
-      <el-table-column label="操作" align="left" width="110px" fixed="right">
+      </ElTableColumn>
+      <ElTableColumn label="操作" align="left" width="110px" fixed="right">
         <template #default="scope">
           <template
             v-if="
@@ -172,138 +285,45 @@
               !scope.row.payTransferId
             "
           >
-            <el-button
+            <ElButton
               link
               type="primary"
               @click="handleApprove(scope.row.id)"
               v-hasPermi="['trade:brokerage-withdraw:audit']"
             >
               通过
-            </el-button>
-            <el-button
+            </ElButton>
+            <ElButton
               link
               type="danger"
-              @click="openForm(scope.row.id)"
+              @click="handleReject(scope.row.id)"
               v-hasPermi="['trade:brokerage-withdraw:audit']"
             >
               驳回
-            </el-button>
+            </ElButton>
           </template>
           <template v-if="scope.row.status === BrokerageWithdrawStatusEnum.WITHDRAW_FAIL.status">
-            <el-button
+            <ElButton
               link
               type="warning"
               @click="handleRetryTransfer(scope.row.id)"
               v-hasPermi="['trade:brokerage-withdraw:audit']"
             >
               重新转账
-            </el-button>
+            </ElButton>
           </template>
         </template>
-      </el-table-column>
-    </el-table>
+      </ElTableColumn>
+    </ElTable>
     <!-- 分页 -->
     <Pagination
       :total="total"
       v-model:page="queryParams.pageNo"
       v-model:limit="queryParams.pageSize"
-      @pagination="getList"
+      @pagination="handleRefresh"
     />
   </ContentWrap>
 
-  <!-- 表单弹窗：添加/修改 -->
-  <BrokerageWithdrawRejectForm ref="formRef" @success="getList" />
+  <!-- 驳回弹窗 -->
+  <BrokerageWithdrawRejectForm ref="formRef" @success="handleRefresh" />
 </template>
-
-<script setup lang="ts">
-import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@/utils/dict'
-import { dateFormatter, formatDate } from '@/utils/formatTime'
-import * as BrokerageWithdrawApi from '@/api/mall/trade/brokerage/withdraw'
-import BrokerageWithdrawRejectForm from './BrokerageWithdrawRejectForm.vue'
-import { BrokerageWithdrawStatusEnum, BrokerageWithdrawTypeEnum } from '@/utils/constants'
-import { fenToYuan } from '@/utils'
-
-defineOptions({ name: 'BrokerageWithdraw' })
-
-const { t } = useI18n() // 国际化
-const message = useMessage() // 消息弹窗
-const loading = ref(true) // 列表的加载中
-const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
-const queryParams = reactive({
-  pageNo: 1,
-  pageSize: 10,
-  userId: null,
-  type: undefined,
-  userName: null,
-  userAccount: null,
-  bankName: undefined,
-  status: undefined,
-  auditReason: null,
-  auditTime: [],
-  remark: null,
-  createTime: []
-})
-const queryFormRef = ref() // 搜索的表单
-
-/** 查询列表 */
-const getList = async () => {
-  loading.value = true
-  try {
-    const data = await BrokerageWithdrawApi.getBrokerageWithdrawPage(queryParams)
-    list.value = data.list
-    total.value = data.total
-  } finally {
-    loading.value = false
-  }
-}
-
-/** 搜索按钮操作 */
-const handleQuery = () => {
-  queryParams.pageNo = 1
-  getList()
-}
-
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value.resetFields()
-  handleQuery()
-}
-
-/** 添加/修改操作 */
-const formRef = ref()
-const openForm = (id: number) => {
-  formRef.value.open(id)
-}
-
-/** 审核通过 */
-const handleApprove = async (id: number) => {
-  try {
-    loading.value = true
-    await message.confirm('确定要审核通过吗？')
-    await BrokerageWithdrawApi.approveBrokerageWithdraw(id)
-    await message.success(t('common.success'))
-    await getList()
-  } finally {
-    loading.value = false
-  }
-}
-
-/** 重新转账 */
-const handleRetryTransfer = async (id: number) => {
-  try {
-    loading.value = true
-    await message.confirm('确定要重新转账吗？')
-    await BrokerageWithdrawApi.approveBrokerageWithdraw(id)
-    await message.success(t('common.success'))
-    await getList()
-  } finally {
-    loading.value = false
-  }
-}
-
-/** 初始化 **/
-onMounted(() => {
-  getList()
-})
-</script>

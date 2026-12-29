@@ -1,0 +1,328 @@
+<!-- 库位新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type {
+  MesWmWarehouseAreaRespVO,
+  MesWmWarehouseAreaSaveReqVO
+} from '@/api/mes/wm/warehouse/area'
+
+import { generateAutoCode } from '@/api/mes/md/auto-code/record'
+import {
+  createWarehouseArea,
+  getWarehouseArea,
+  updateWarehouseArea
+} from '@/api/mes/wm/warehouse/area'
+import { getWarehouseLocation } from '@/api/mes/wm/warehouse/location'
+import {
+  DICT_TYPE,
+  CommonStatusEnum,
+  BarcodeBizTypeEnum,
+  MesAutoCodeRuleCode
+} from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+import { BarcodeDetail } from '@/views/mes/wm/barcode/components'
+import { WmWarehouseLocationSelect, WmWarehouseSelect } from '@/views/mes/wm/warehouse/components'
+
+defineOptions({ name: 'AreaForm' })
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => {
+  const titles: Record<string, string> = {
+    create: '新增库位',
+    update: '编辑库位',
+    detail: '库位详情'
+  }
+  return titles[formType.value] || formType.value
+})
+const formLoading = ref(false)
+const formType = ref('') // create - 新增；update - 修改；detail - 详情
+const isDetail = computed(() => formType.value === 'detail') // 详情模式只读
+const selectedWarehouseId = ref<number | undefined>(undefined)
+const defaultData: Partial<MesWmWarehouseAreaRespVO> = {
+  id: undefined,
+  code: undefined,
+  name: undefined,
+  locationId: undefined,
+  area: undefined,
+  maxLoad: undefined,
+  positionX: undefined,
+  positionY: undefined,
+  positionZ: undefined,
+  status: CommonStatusEnum.ENABLE,
+  frozen: false,
+  allowItemMixing: true,
+  allowBatchMixing: true,
+  remark: undefined
+}
+const formData = ref<Partial<MesWmWarehouseAreaRespVO>>({ ...defaultData })
+const formRules = reactive<FormRules>({
+  code: [{ required: true, message: '库位编码不能为空', trigger: 'blur' }],
+  name: [{ required: true, message: '库位名称不能为空', trigger: 'blur' }],
+  locationId: [{ required: true, message: '所属库区不能为空', trigger: 'change' }],
+  status: [{ required: true, message: '状态不能为空', trigger: 'change' }],
+  frozen: [{ required: true, message: '是否冻结不能为空', trigger: 'change' }],
+  allowItemMixing: [{ required: true, message: '物料混放开关不能为空', trigger: 'change' }],
+  allowBatchMixing: [{ required: true, message: '批次混放开关不能为空', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>()
+const barcodeDetailRef = ref<InstanceType<typeof BarcodeDetail>>()
+
+/** 打开表单 */
+async function open(
+  type: string,
+  id?: number,
+  defaultLocationId?: number,
+  defaultWarehouseId?: number
+) {
+  dialogVisible.value = true
+  formType.value = type
+  resetForm()
+  // 修改或详情：加载库位数据
+  if (id) {
+    formLoading.value = true
+    try {
+      const data = await getWarehouseArea(id)
+      if (!data) {
+        message.warning('记录不存在或已删除')
+        dialogVisible.value = false
+        return
+      }
+      selectedWarehouseId.value = data.warehouseId
+      formData.value = data
+    } finally {
+      formLoading.value = false
+    }
+    return
+  }
+  // 新增：设置默认仓库和库区（从列表页跳转过来时传入）
+  if (defaultWarehouseId) {
+    selectedWarehouseId.value = defaultWarehouseId
+  }
+  if (defaultLocationId) {
+    if (!selectedWarehouseId.value) {
+      const location = await getWarehouseLocation(defaultLocationId)
+      if (!location) {
+        return
+      }
+      selectedWarehouseId.value = location.warehouseId
+    }
+    formData.value.locationId = defaultLocationId
+  }
+}
+
+/** 仓库改变时，重置库区 */
+function handleWarehouseChange() {
+  formData.value.locationId = undefined
+}
+
+/** 生成库位编码 */
+async function generateCode() {
+  formData.value.code = await generateAutoCode(MesAutoCodeRuleCode.WM_AREA_CODE)
+}
+
+/** 查看条码 */
+function handleBarcode() {
+  barcodeDetailRef.value?.openByBusiness(
+    formData.value.id!,
+    BarcodeBizTypeEnum.AREA,
+    formData.value.code,
+    formData.value.name
+  )
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    const data = formData.value as MesWmWarehouseAreaSaveReqVO
+    if (formType.value === 'create') {
+      await createWarehouseArea(data)
+    } else {
+      await updateWarehouseArea(data)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  selectedWarehouseId.value = undefined
+  formData.value = { ...defaultData }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog :title="title" v-model="dialogVisible" width="980px">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="isDetail ? {} : formRules"
+      label-width="120px"
+      v-loading="formLoading"
+      :disabled="isDetail"
+    >
+      <ElRow>
+        <ElCol :span="8">
+          <ElFormItem label="所属仓库">
+            <WmWarehouseSelect
+              v-model="selectedWarehouseId"
+              :clearable="false"
+              :disabled="isDetail"
+              @change="handleWarehouseChange"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="所属库区" prop="locationId">
+            <WmWarehouseLocationSelect
+              v-if="selectedWarehouseId"
+              v-model="formData.locationId"
+              :warehouse-id="selectedWarehouseId"
+              :clearable="false"
+              :disabled="isDetail"
+            />
+            <ElSelect v-else class="!w-1/1" disabled placeholder="请选择库区" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="24">
+          <ElFormItem label="库位编码" prop="code">
+            <ElInput v-model="formData.code" placeholder="请输入库位编码">
+              <template #append>
+                <ElButton @click="generateCode"> 生成 </ElButton>
+              </template>
+            </ElInput>
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="8">
+          <ElFormItem label="库位名称" prop="name">
+            <ElInput v-model="formData.name" placeholder="请输入库位名称" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="面积（㎡）" prop="area">
+            <ElInputNumber
+              v-model="formData.area"
+              :precision="2"
+              :min="0"
+              controls-position="right"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="最大载重" prop="maxLoad">
+            <ElInputNumber
+              v-model="formData.maxLoad"
+              :precision="2"
+              :min="0"
+              controls-position="right"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="8">
+          <ElFormItem label="位置 X" prop="positionX">
+            <ElInputNumber
+              v-model="formData.positionX"
+              :min="0"
+              controls-position="right"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="位置 Y" prop="positionY">
+            <ElInputNumber
+              v-model="formData.positionY"
+              :min="0"
+              controls-position="right"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="位置 Z" prop="positionZ">
+            <ElInputNumber
+              v-model="formData.positionZ"
+              :min="0"
+              controls-position="right"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="8">
+          <ElFormItem label="状态" prop="status">
+            <ElSelect v-model="formData.status" placeholder="请选择" class="!w-1/1">
+              <ElOption
+                v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="是否冻结" prop="frozen">
+            <ElSwitch v-model="formData.frozen" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="8">
+          <ElFormItem label="允许物料混放" prop="allowItemMixing">
+            <ElSwitch v-model="formData.allowItemMixing" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="允许批次混放" prop="allowBatchMixing">
+            <ElSwitch v-model="formData.allowBatchMixing" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="24">
+          <ElFormItem label="备注" prop="remark">
+            <ElInput v-model="formData.remark" type="textarea" placeholder="请输入备注" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+    </ElForm>
+    <template #footer>
+      <ElButton v-if="isDetail && formData.id" type="primary" plain @click="handleBarcode">
+        查看条码
+      </ElButton>
+      <ElButton v-if="!isDetail" @click="submitForm" type="primary" :disabled="formLoading">
+        确 定
+      </ElButton>
+      <ElButton @click="dialogVisible = false">{{ isDetail ? '关 闭' : '取 消' }}</ElButton>
+    </template>
+  </Dialog>
+  <!-- 条码详情弹窗（详情模式下展示） -->
+  <BarcodeDetail ref="barcodeDetailRef" />
+</template>

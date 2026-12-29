@@ -1,0 +1,176 @@
+<!-- 维修工单明细列表 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { MesDvRepairLinePageReqVO, MesDvRepairLineRespVO } from '@/api/mes/dv/repair/line'
+
+import {
+  createRepairLine,
+  deleteRepairLine,
+  getRepairLinePage,
+  updateRepairLine
+} from '@/api/mes/dv/repair/line'
+import { DvSubjectSelect } from '@/views/mes/dv/subject/components'
+
+defineOptions({ name: 'RepairLineList' })
+
+const props = defineProps<{
+  repairId: number
+  disabled?: boolean
+}>()
+
+const message = useMessage()
+
+const loading = ref(false)
+const list = ref<MesDvRepairLineRespVO[]>([])
+const total = ref(0)
+const queryParams = reactive<MesDvRepairLinePageReqVO>({
+  pageNo: 1,
+  pageSize: 10,
+  repairId: props.repairId
+})
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    const data = await getRepairLinePage(queryParams)
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 删除维修工单明细 */
+async function handleDelete(id: number) {
+  try {
+    await message.delConfirm()
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteRepairLine(id)
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
+}
+
+const dialogVisible = ref(false)
+const title = computed(() => (formData.value.id ? '编辑明细' : '添加明细'))
+const formLoading = ref(false)
+const formData = ref<any>({})
+const formRules = reactive<FormRules>({
+  malfunction: [{ required: true, message: '故障描述不能为空', trigger: 'blur' }]
+})
+const formRef = ref<FormInstance>()
+
+/** 新增或编辑维修工单明细 */
+function handleForm(row?: MesDvRepairLineRespVO) {
+  dialogVisible.value = true
+  if (row) {
+    formData.value = { ...row }
+  } else {
+    formData.value = {
+      repairId: props.repairId,
+      subjectId: undefined,
+      malfunction: '',
+      malfunctionUrl: '',
+      description: '',
+      remark: ''
+    }
+  }
+  formRef.value?.resetFields()
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    if (formData.value.id) {
+      await updateRepairLine(formData.value)
+    } else {
+      await createRepairLine(formData.value)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 刷新列表
+    await handleRefresh()
+  } finally {
+    formLoading.value = false
+  }
+}
+
+watch(
+  () => props.repairId,
+  (val) => {
+    if (val) {
+      queryParams.repairId = val
+      handleRefresh()
+    }
+  },
+  { immediate: true }
+)
+</script>
+
+<template>
+  <div class="overflow-hidden">
+    <!-- 操作栏 -->
+    <ElButton v-if="!disabled" type="primary" plain @click="handleForm()" class="mb-10px">
+      <Icon icon="ep:plus" class="mr-5px" /> 添加明细
+    </ElButton>
+    <!-- 列表 -->
+    <ElTable v-loading="loading" :data="list" :stripe="true" :show-overflow-tooltip="true">
+      <ElTableColumn label="项目名称" align="center" prop="subjectName" />
+      <ElTableColumn label="故障描述" align="center" prop="malfunction" />
+      <ElTableColumn label="故障图片" align="center" prop="malfunctionUrl" />
+      <ElTableColumn label="维修描述" align="center" prop="description" />
+      <ElTableColumn label="项目内容" align="center" prop="subjectContent" />
+      <ElTableColumn label="标准" align="center" prop="subjectStandard" />
+      <ElTableColumn label="操作" align="center" width="130" v-if="!disabled">
+        <template #default="scope">
+          <ElButton link type="primary" @click="handleForm(scope.row)">编辑</ElButton>
+          <ElButton link type="danger" @click="handleDelete(scope.row.id)">删除</ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+    <!-- 分页 -->
+    <Pagination
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      @pagination="handleRefresh"
+    />
+
+    <!-- 表单弹窗：添加/修改 -->
+    <Dialog :title="title" v-model="dialogVisible" width="500px">
+      <ElForm ref="formRef" :model="formData" :rules="formRules" label-width="80px">
+        <ElFormItem label="项目" prop="subjectId">
+          <DvSubjectSelect v-model="formData.subjectId" />
+        </ElFormItem>
+        <ElFormItem label="故障描述" prop="malfunction">
+          <ElInput v-model="formData.malfunction" type="textarea" placeholder="请输入故障描述" />
+        </ElFormItem>
+        <ElFormItem label="故障图片" prop="malfunctionUrl">
+          <ElInput v-model="formData.malfunctionUrl" placeholder="请输入故障图片 URL" />
+        </ElFormItem>
+        <ElFormItem label="维修描述" prop="description">
+          <ElInput v-model="formData.description" type="textarea" placeholder="请输入维修描述" />
+        </ElFormItem>
+        <ElFormItem label="备注" prop="remark">
+          <ElInput v-model="formData.remark" type="textarea" placeholder="请输入备注" />
+        </ElFormItem>
+      </ElForm>
+      <template #footer>
+        <ElButton @click="submitForm" type="primary" :loading="formLoading">确 定</ElButton>
+        <ElButton @click="dialogVisible = false">取 消</ElButton>
+      </template>
+    </Dialog>
+  </div>
+</template>

@@ -1,0 +1,115 @@
+<!-- 凭证字新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { FmsVoucherWordRespVO, FmsVoucherWordSaveReqVO } from '@/api/fms/config/voucher-word'
+
+import { createVoucherWord, updateVoucherWord } from '@/api/fms/config/voucher-word'
+import { DICT_TYPE } from '@/utils/constants'
+import { getBoolDictOptions } from '@/utils/dict'
+
+defineOptions({ name: 'FmsVoucherWordForm' })
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}凭证字`)
+const formLoading = ref(false)
+const formData = ref<FmsVoucherWordSaveReqVO>({
+  id: undefined,
+  accountSetId: 0,
+  name: '',
+  printTitle: '记账凭证',
+  defaultStatus: false
+})
+const formRules = reactive<FormRules>({
+  name: [{ required: true, message: '凭证字不能为空', trigger: 'blur' }],
+  defaultStatus: [{ required: true, message: '请选择是否默认', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>()
+
+/** 打开表单 */
+function open(_type: string, accountSetId: number, row?: FmsVoucherWordRespVO) {
+  dialogVisible.value = true
+  resetForm(accountSetId)
+  // 修改时，设置数据
+  if (row) {
+    formData.value = { ...row, printTitle: row.printTitle || '记账凭证' }
+  }
+  nextTick(() => formRef.value?.clearValidate())
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  // 提交请求
+  formLoading.value = true
+  try {
+    if (formData.value.id) {
+      await updateVoucherWord(formData.value)
+    } else {
+      await createVoucherWord(formData.value)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm(accountSetId: number) {
+  formData.value = {
+    id: undefined,
+    accountSetId,
+    name: '',
+    printTitle: '记账凭证',
+    defaultStatus: false
+  }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :title="title" width="480px">
+    <ElForm
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="90px"
+    >
+      <ElFormItem label="凭证字" prop="name">
+        <ElInput v-model="formData.name" maxlength="255" placeholder="请输入凭证字" />
+      </ElFormItem>
+      <ElFormItem label="打印标题" prop="printTitle">
+        <ElInput v-model="formData.printTitle" maxlength="255" placeholder="请输入打印标题" />
+      </ElFormItem>
+      <ElFormItem label="是否默认" prop="defaultStatus">
+        <ElRadioGroup v-model="formData.defaultStatus">
+          <ElRadio
+            v-for="dict in getBoolDictOptions(DICT_TYPE.INFRA_BOOLEAN_STRING)"
+            :key="String(dict.value)"
+            :value="dict.value"
+          >
+            {{ dict.label }}
+          </ElRadio>
+        </ElRadioGroup>
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

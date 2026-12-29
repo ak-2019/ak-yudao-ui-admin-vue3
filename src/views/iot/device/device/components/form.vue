@@ -1,0 +1,275 @@
+<!-- 设备新增和编辑表单 -->
+<script setup lang="ts">
+import type { FormInstance } from 'element-plus'
+
+import type { IotDeviceSaveReqVO } from '@/api/iot/device/device'
+
+import { createDevice, getDevice, updateDevice } from '@/api/iot/device/device'
+import { MapDialog } from '@/components/map'
+import { ImageUpload } from '@/components/upload'
+import { DeviceGroupSelect } from '@/views/iot/device/group/components'
+import { ProductSelect } from '@/views/iot/product/product/components'
+
+defineOptions({ name: 'IoTDeviceForm' })
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}设备`)
+const formLoading = ref(false)
+const formData = ref<
+  Omit<Partial<IotDeviceSaveReqVO>, 'latitude' | 'longitude'> & {
+    deviceType?: number
+    latitude?: number | string
+    longitude?: number | string
+  }
+>({
+  id: undefined,
+  productId: undefined,
+  deviceName: undefined,
+  nickname: undefined,
+  picUrl: undefined,
+  deviceType: undefined as number | undefined,
+  serialNumber: undefined,
+  longitude: undefined as number | string | undefined,
+  latitude: undefined as number | string | undefined,
+  groupIds: [] as number[]
+})
+
+const formRules = reactive({
+  productId: [{ required: true, message: '产品不能为空', trigger: 'change' }],
+  deviceName: [
+    { required: true, message: 'DeviceName 不能为空', trigger: 'blur' },
+    {
+      pattern: /^[a-zA-Z0-9_.\-:@]{4,32}$/,
+      message:
+        '支持英文字母、数字、下划线（_）、中划线（-）、点号（.）、半角冒号（:）和特殊字符@，长度限制为 4~32 个字符',
+      trigger: 'blur'
+    }
+  ],
+  nickname: [
+    {
+      validator: (_rule, value: any) => {
+        if (value === undefined || value === null) {
+          return Promise.resolve()
+        }
+        const length = value.replace(/[\u4e00-\u9fa5\u3040-\u30ff]/g, 'aa').length
+        if (length < 4 || length > 64) {
+          return Promise.reject(new Error('备注名称长度限制为 4~64 个字符，中文及日文算 2 个字符'))
+        }
+        if (!/^[\u4e00-\u9fa5\u3040-\u30ff_a-zA-Z0-9]+$/.test(value)) {
+          return Promise.reject(
+            new Error('备注名称只能包含中文、英文字母、日文、数字和下划线（_）')
+          )
+        }
+        return Promise.resolve()
+      },
+      trigger: 'blur'
+    }
+  ],
+  serialNumber: [
+    {
+      pattern: /^[a-zA-Z0-9-_]+$/,
+      message: '序列号只能包含字母、数字、中划线和下划线',
+      trigger: 'blur'
+    }
+  ],
+  longitude: [
+    {
+      validator: (_rule: any, value: any) => {
+        if (value !== undefined && value !== null && value !== '') {
+          const num = Number(value)
+          if (isNaN(num)) {
+            return Promise.reject(new Error('经度必须是有效数字'))
+          }
+          if (num < -180 || num > 180) {
+            return Promise.reject(new Error('经度范围为 -180 到 180'))
+          }
+          if (!formData.value.latitude && formData.value.latitude !== 0) {
+            return Promise.reject(new Error('请同时填写纬度'))
+          }
+        }
+        return Promise.resolve()
+      },
+      trigger: 'blur'
+    }
+  ],
+  latitude: [
+    {
+      validator: (_rule: any, value: any) => {
+        if (value !== undefined && value !== null && value !== '') {
+          const num = Number(value)
+          if (isNaN(num)) {
+            return Promise.reject(new Error('纬度必须是有效数字'))
+          }
+          if (num < -90 || num > 90) {
+            return Promise.reject(new Error('纬度范围为 -90 到 90'))
+          }
+          if (!formData.value.longitude && formData.value.longitude !== 0) {
+            return Promise.reject(new Error('请同时填写经度'))
+          }
+        }
+        return Promise.resolve()
+      },
+      trigger: 'blur'
+    }
+  ]
+})
+const formRef = ref<FormInstance>()
+const mapDialogRef = ref<InstanceType<typeof MapDialog>>()
+const productSelectRef = ref<InstanceType<typeof ProductSelect>>()
+
+/** 打开表单 */
+async function open(id?: number) {
+  dialogVisible.value = true
+  resetForm()
+  if (id) {
+    formData.value.id = id
+    formLoading.value = true
+    try {
+      formData.value = await getDevice(id)
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    const data = formData.value as IotDeviceSaveReqVO
+    if (!formData.value.id) {
+      await createDevice(data)
+    } else {
+      await updateDevice(data)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = {
+    id: undefined,
+    productId: undefined,
+    deviceName: undefined,
+    nickname: undefined,
+    picUrl: undefined,
+    deviceType: undefined,
+    serialNumber: undefined,
+    longitude: undefined,
+    latitude: undefined,
+    groupIds: []
+  }
+  formRef.value?.resetFields()
+}
+
+/** 切换产品时同步设备类型 */
+function handleProductChange(productId?: number) {
+  if (!productId) {
+    formData.value.deviceType = undefined
+    return
+  }
+  formData.value.deviceType = productSelectRef.value?.getProduct(productId)?.deviceType
+}
+
+/** 打开地图选择弹窗 */
+function openMapDialog() {
+  // 0 是合法经纬度；空白和非数字输入视为未填写
+  const longitude = String(formData.value.longitude ?? '').trim()
+  const latitude = String(formData.value.latitude ?? '').trim()
+  const longitudeValue = longitude ? Number(longitude) : NaN
+  const latitudeValue = latitude ? Number(latitude) : NaN
+  mapDialogRef.value?.open(
+    Number.isFinite(longitudeValue) ? longitudeValue : undefined,
+    Number.isFinite(latitudeValue) ? latitudeValue : undefined
+  )
+}
+
+/** 处理地图选择确认 */
+function handleMapConfirm(data: { longitude: string; latitude: string; address: string }) {
+  formData.value.longitude = data.longitude
+  formData.value.latitude = data.latitude
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog :title="title" v-model="dialogVisible">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="100px"
+      v-loading="formLoading"
+    >
+      <ElFormItem label="产品" prop="productId">
+        <ProductSelect
+          ref="productSelectRef"
+          v-model="formData.productId"
+          :disabled="!!formData.id"
+          @change="handleProductChange"
+        />
+      </ElFormItem>
+      <ElFormItem label="DeviceName" prop="deviceName">
+        <ElInput
+          v-model="formData.deviceName"
+          placeholder="请输入 DeviceName"
+          :disabled="!!formData.id"
+        />
+      </ElFormItem>
+
+      <ElCollapse>
+        <ElCollapseItem title="更多配置">
+          <ElFormItem label="备注名称" prop="nickname">
+            <ElInput v-model="formData.nickname" placeholder="请输入备注名称" />
+          </ElFormItem>
+          <ElFormItem label="设备图片" prop="picUrl">
+            <ImageUpload v-model="formData.picUrl" :height="'120px'" :width="'120px'" />
+          </ElFormItem>
+          <ElFormItem label="设备分组" prop="groupIds">
+            <DeviceGroupSelect v-model="formData.groupIds" multiple clearable />
+          </ElFormItem>
+          <ElFormItem label="设备序列号" prop="serialNumber">
+            <ElInput v-model="formData.serialNumber" placeholder="请输入设备序列号" />
+          </ElFormItem>
+          <ElFormItem label="设备位置" prop="longitude">
+            <div class="flex items-center gap-2 w-full">
+              <ElInput v-model="formData.longitude" placeholder="经度" class="flex-1">
+                <template #prepend>经度</template>
+              </ElInput>
+              <ElInput v-model="formData.latitude" placeholder="纬度" class="flex-1">
+                <template #prepend>纬度</template>
+              </ElInput>
+              <ElButton type="primary" @click="openMapDialog">坐标拾取</ElButton>
+            </div>
+          </ElFormItem>
+        </ElCollapseItem>
+      </ElCollapse>
+    </ElForm>
+    <template #footer>
+      <ElButton @click="submitForm" type="primary" :disabled="formLoading">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+  <!-- 地图选择弹窗 -->
+  <MapDialog ref="mapDialogRef" @confirm="handleMapConfirm" />
+</template>

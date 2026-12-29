@@ -1,0 +1,157 @@
+<!-- OTA 固件新增和编辑表单 -->
+<script setup lang="ts">
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type {
+  IotOtaFirmwareCreateReqVO,
+  IotOtaFirmwareRespVO,
+  IotOtaFirmwareUpdateReqVO
+} from '@/api/iot/ota/firmware'
+
+import { createOtaFirmware, getOtaFirmware, updateOtaFirmware } from '@/api/iot/ota/firmware'
+import { FileUpload } from '@/components/upload'
+import { ProductSelect } from '@/views/iot/product/product/components'
+
+defineOptions({ name: 'IoTOtaFirmwareForm' })
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'} OTA 固件`)
+const formLoading = ref(false)
+const defaultData: Partial<IotOtaFirmwareRespVO> = {
+  id: undefined,
+  name: undefined,
+  description: undefined,
+  version: undefined,
+  productId: undefined,
+  fileUrl: ''
+}
+const formData = ref<Partial<IotOtaFirmwareRespVO>>({ ...defaultData })
+const formRules = reactive<FormRules<IotOtaFirmwareCreateReqVO>>({
+  name: [{ required: true, message: '固件名称不能为空', trigger: 'blur' }],
+  version: [{ required: true, message: '版本号不能为空', trigger: 'blur' }],
+  productId: [{ required: true, message: '产品不能为空', trigger: 'change' }],
+  fileUrl: [{ required: true, message: '固件文件不能为空', trigger: 'blur' }]
+})
+const formRef = ref<FormInstance>()
+
+/** 打开表单 */
+async function open(id?: number) {
+  dialogVisible.value = true
+  resetForm()
+  if (id) {
+    formData.value.id = id
+    formLoading.value = true
+    try {
+      const data = await getOtaFirmware(id)
+      if (!data) {
+        message.warning('记录不存在或已删除')
+        dialogVisible.value = false
+        return
+      }
+      formData.value = data
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    if (!formData.value.id) {
+      await createOtaFirmware(formData.value as IotOtaFirmwareCreateReqVO)
+    } else {
+      const { id, name, description } = formData.value as IotOtaFirmwareUpdateReqVO
+      await updateOtaFirmware({
+        id,
+        name,
+        description
+      })
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = { ...defaultData }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog :title="title" v-model="dialogVisible">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="100px"
+      v-loading="formLoading"
+    >
+      <ElFormItem label="固件名称" prop="name">
+        <ElInput v-model="formData.name" placeholder="请输入固件名称" />
+      </ElFormItem>
+      <ElFormItem label="固件描述" prop="description">
+        <ElInput
+          v-model="formData.description"
+          type="textarea"
+          :rows="3"
+          placeholder="请输入固件描述"
+        />
+      </ElFormItem>
+      <ElFormItem label="所属产品" prop="productId">
+        <ProductSelect v-model="formData.productId" class="!w-100%" :disabled="!!formData.id" />
+      </ElFormItem>
+      <ElFormItem label="版本号" prop="version" v-if="!formData.id">
+        <ElInput v-model="formData.version" placeholder="请输入版本号" />
+      </ElFormItem>
+      <ElFormItem label="固件文件" prop="fileUrl" v-if="!formData.id">
+        <FileUpload v-model="formData.fileUrl" :accept="['bin', 'zip', 'pdf']" :max-size="50" />
+      </ElFormItem>
+      <!-- 更新时显示只读信息 -->
+      <template v-if="!!formData.id">
+        <ElFormItem label="版本号">
+          <ElInput v-model="formData.version" readonly />
+        </ElFormItem>
+        <ElFormItem label="固件文件">
+          <ElLink
+            type="primary"
+            :href="formData.fileUrl"
+            target="_blank"
+            download
+            v-if="formData.fileUrl"
+          >
+            <Icon icon="ep:download" class="mr-5px" />
+            下载固件文件
+          </ElLink>
+          <span v-else>无文件</span>
+        </ElFormItem>
+      </template>
+    </ElForm>
+    <template #footer>
+      <ElButton @click="submitForm" type="primary" :disabled="formLoading">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

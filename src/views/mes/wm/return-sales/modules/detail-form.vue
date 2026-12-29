@@ -1,0 +1,165 @@
+<!-- 销售退货上架明细表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type {
+  MesWmReturnSalesDetailRespVO,
+  MesWmReturnSalesDetailSaveReqVO
+} from '@/api/mes/wm/return-sales/detail'
+
+import {
+  createReturnSalesDetail,
+  getReturnSalesDetail,
+  updateReturnSalesDetail
+} from '@/api/mes/wm/return-sales/detail'
+import { MdItemSelect } from '@/views/mes/md/item/components'
+import {
+  WmWarehouseAreaSelect,
+  WmWarehouseLocationSelect,
+  WmWarehouseSelect
+} from '@/views/mes/wm/warehouse/components'
+
+defineOptions({ name: 'ReturnSalesDetailForm' })
+const emit = defineEmits<{ success: [lineId: number] }>()
+
+const props = defineProps<{
+  returnId: number
+}>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => (formData.value.id ? '编辑上架明细' : '添加上架明细'))
+const formLoading = ref(false)
+const currentLineId = ref<number>()
+const defaultData: Partial<MesWmReturnSalesDetailRespVO> = {
+  id: undefined,
+  lineId: undefined,
+  returnId: undefined,
+  itemId: undefined,
+  quantity: undefined,
+  batchCode: undefined,
+  warehouseId: undefined,
+  locationId: undefined,
+  areaId: undefined
+}
+const formData = ref<Partial<MesWmReturnSalesDetailRespVO>>({ ...defaultData })
+const formRules = reactive<FormRules>({
+  itemId: [{ required: true, message: '物料不能为空', trigger: 'change' }],
+  warehouseId: [{ required: true, message: '入库仓库不能为空', trigger: 'change' }],
+  locationId: [{ required: true, message: '库区不能为空', trigger: 'change' }],
+  areaId: [{ required: true, message: '库位不能为空', trigger: 'change' }],
+  quantity: [{ required: true, message: '数量不能为空', trigger: 'blur' }]
+})
+const formRef = ref<FormInstance>()
+
+/** 打开表单 */
+async function open(lineId: number, itemId?: number, detailId?: number) {
+  dialogVisible.value = true
+  currentLineId.value = lineId
+  resetForm()
+  // 修改时，设置数据
+  if (detailId) {
+    formData.value.id = detailId
+    formLoading.value = true
+    try {
+      const data = await getReturnSalesDetail(detailId)
+      if (!data) {
+        message.warning('记录不存在或已删除')
+        dialogVisible.value = false
+        return
+      }
+      formData.value = data
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  } else if (itemId) {
+    formData.value.itemId = itemId
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  // 提交请求
+  formLoading.value = true
+  try {
+    const data = {
+      ...formData.value,
+      returnId: props.returnId,
+      lineId: currentLineId.value
+    } as MesWmReturnSalesDetailSaveReqVO
+    if (!formData.value.id) {
+      await createReturnSalesDetail(data)
+    } else {
+      await updateReturnSalesDetail(data)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success', currentLineId.value!)
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = { ...defaultData }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog :title="title" v-model="dialogVisible" width="600px">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="110px"
+      v-loading="formLoading"
+    >
+      <ElFormItem label="物料" prop="itemId">
+        <MdItemSelect v-model="formData.itemId" disabled />
+      </ElFormItem>
+      <ElFormItem label="入库仓库" prop="warehouseId">
+        <WmWarehouseSelect v-model="formData.warehouseId" />
+      </ElFormItem>
+      <ElFormItem label="库区" prop="locationId" v-if="formData.warehouseId">
+        <WmWarehouseLocationSelect
+          v-model="formData.locationId"
+          :warehouse-id="formData.warehouseId"
+        />
+      </ElFormItem>
+      <ElFormItem label="库位" prop="areaId" v-if="formData.locationId">
+        <WmWarehouseAreaSelect v-model="formData.areaId" :location-id="formData.locationId" />
+      </ElFormItem>
+      <ElFormItem label="批次号" prop="batchCode">
+        <ElInput v-model="formData.batchCode" placeholder="请输入批次号" />
+      </ElFormItem>
+      <ElFormItem label="数量" prop="quantity">
+        <ElInputNumber
+          v-model="formData.quantity"
+          :precision="2"
+          :min="0"
+          controls-position="right"
+          class="!w-1/1"
+        />
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton @click="submitForm" type="primary" :disabled="formLoading">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

@@ -1,0 +1,531 @@
+<!-- 模拟设备 -->
+<script lang="ts" setup>
+import type { IotDeviceRespVO } from '@/api/iot/device/device'
+import type { IotProductRespVO } from '@/api/iot/product/product'
+import type { IotThingModelRespVO } from '@/api/iot/thing-model'
+
+import { sendDeviceMessage } from '@/api/iot/device/device'
+import {
+  ProtocolTypeEnum,
+  DeviceStateEnum,
+  IotDeviceMessageMethodEnum,
+  IoTThingModelTypeEnum
+} from '@/utils/constants'
+import { checkPermi } from '@/utils/permission'
+import { DataDefinition } from '@/views/iot/thing-model/components'
+import {
+  bytesToBase64,
+  MODBUS_PDU_MAX_BYTES,
+  MODBUS_PDU_MIN_BYTES,
+  MODBUS_WRITE_FUNCTION_CODES,
+  parseHex,
+  RAW_PAYLOAD_MAX_BYTES
+} from '@/views/iot/utils'
+
+import DeviceDetailsMessage from './message.vue'
+
+const props = defineProps<{
+  product: IotProductRespVO
+  device: IotDeviceRespVO
+  thingModelList: IotThingModelRespVO[]
+}>()
+
+const message = useMessage()
+const activeTab = ref('upstream') // 当前页签：upstream 上行、downstream 下行、raw 透传下发
+const upstreamTab = ref(IotDeviceMessageMethodEnum.PROPERTY_POST.method)
+const downstreamTab = ref(IotDeviceMessageMethodEnum.PROPERTY_SET.method)
+const deviceMessageRef = ref<InstanceType<typeof DeviceDetailsMessage>>()
+const deviceMessageRefreshDelay = 2000 // 延迟 2 秒刷新消息，保证模拟上行的消息已被处理
+
+const formData = ref<Record<string, string>>({}) // 用户输入的模拟值，按物模型标识符存放
+
+/** 按类型过滤物模型 */
+function getFilteredThingModelList(type: number) {
+  return props.thingModelList.filter((item) => item.type === type)
+}
+const propertyList = computed(() => getFilteredThingModelList(IoTThingModelTypeEnum.PROPERTY))
+const eventList = computed(() => getFilteredThingModelList(IoTThingModelTypeEnum.EVENT))
+const serviceList = computed(() => getFilteredThingModelList(IoTThingModelTypeEnum.SERVICE))
+
+/** 获取模拟值 */
+function getFormValue(identifier: string | number | undefined) {
+  if (!identifier) {
+    return ''
+  }
+  return formData.value[String(identifier)] || ''
+}
+
+/** 设置模拟值 */
+function setFormValue(identifier: string | number | undefined, value: string) {
+  if (!identifier) {
+    return
+  }
+  formData.value[String(identifier)] = value
+}
+
+/** 模拟属性上报 */
+async function handlePropertyPost() {
+  const data: Record<string, any> = {}
+  propertyList.value.forEach((item) => {
+    const value = getFormValue(item.identifier)
+    if (value && item.identifier) {
+      data[String(item.identifier)] = value
+    }
+  })
+  if (Object.keys(data).length === 0) {
+    message.warning('请至少设置一个属性值')
+    return
+  }
+
+  await sendDeviceMessage({
+    deviceId: props.device.id,
+    method: IotDeviceMessageMethodEnum.PROPERTY_POST.method,
+    params: data
+  })
+  message.success('属性上报成功')
+  deviceMessageRef.value!.refresh(deviceMessageRefreshDelay)
+}
+
+/** 模拟事件上报 */
+async function handleEventPost(eventItem: IotThingModelRespVO) {
+  const value = getFormValue(eventItem.identifier)
+  if (!value) {
+    message.warning('请输入事件参数')
+    return
+  }
+  let eventParams: any
+  try {
+    eventParams = JSON.parse(value)
+  } catch {
+    message.error('事件参数格式不正确，请输入有效的JSON格式')
+    return
+  }
+
+  await sendDeviceMessage({
+    deviceId: props.device.id,
+    method: IotDeviceMessageMethodEnum.EVENT_POST.method,
+    params: {
+      identifier: String(eventItem.identifier),
+      value: eventParams,
+      time: Date.now()
+    }
+  })
+  message.success(`事件【${String(eventItem.name)}】上报成功`)
+  deviceMessageRef.value!.refresh(deviceMessageRefreshDelay)
+}
+
+/** 模拟设备状态 */
+async function handleDeviceState(state: number) {
+  await sendDeviceMessage({
+    deviceId: props.device.id,
+    method: IotDeviceMessageMethodEnum.STATE_UPDATE.method,
+    params: {
+      state: state
+    }
+  })
+  message.success(`设备${state === DeviceStateEnum.ONLINE ? '上线' : '下线'}成功`)
+  deviceMessageRef.value!.refresh(deviceMessageRefreshDelay)
+}
+
+/** 模拟属性设置 */
+async function handlePropertySet() {
+  const data: Record<string, any> = {}
+  propertyList.value.forEach((item) => {
+    const value = getFormValue(item.identifier)
+    if (value && item.identifier) {
+      data[String(item.identifier)] = value
+    }
+  })
+  if (Object.keys(data).length === 0) {
+    message.warning('请至少设置一个属性值')
+    return
+  }
+
+  await sendDeviceMessage({
+    deviceId: props.device.id,
+    method: IotDeviceMessageMethodEnum.PROPERTY_SET.method,
+    params: data
+  })
+  message.success('属性设置成功')
+  deviceMessageRef.value!.refresh(deviceMessageRefreshDelay)
+}
+
+/** 模拟服务调用 */
+async function handleServiceInvoke(serviceItem: IotThingModelRespVO) {
+  const value = getFormValue(serviceItem.identifier)
+  if (!value) {
+    message.warning('请输入服务参数')
+    return
+  }
+  let serviceParams: any
+  try {
+    serviceParams = JSON.parse(value)
+  } catch {
+    message.error('服务参数格式不正确，请输入有效的JSON格式')
+    return
+  }
+
+  await sendDeviceMessage({
+    deviceId: props.device.id,
+    method: IotDeviceMessageMethodEnum.SERVICE_INVOKE.method,
+    params: {
+      identifier: String(serviceItem.identifier),
+      inputParams: serviceParams
+    }
+  })
+  message.success(`服务【${String(serviceItem.name)}】调用成功`)
+  deviceMessageRef.value!.refresh(deviceMessageRefreshDelay)
+}
+
+// ========== 透传下发 ==========
+
+const canRawSend =
+  checkPermi(['iot:device:message-send']) && checkPermi(['iot:device:message-raw-send']) // 是否有透传下发权限：需要同时拥有消息发送、透传下发权限
+const rawPayloadHex = ref('')
+const rawSending = ref(false)
+
+const isModbusProduct = computed(() =>
+  [ProtocolTypeEnum.MODBUS_TCP_CLIENT, ProtocolTypeEnum.MODBUS_TCP_SERVER].includes(
+    props.product.protocolType as ProtocolTypeEnum
+  )
+) // 是否为 Modbus 产品：载荷为 Modbus PDU
+
+const rawSupported = computed(
+  () =>
+    ![ProtocolTypeEnum.HTTP, ProtocolTypeEnum.COAP, ProtocolTypeEnum.OPC_UA_CLIENT].includes(
+      props.product.protocolType as ProtocolTypeEnum
+    )
+) // 是否支持透传下发：HTTP、CoAP 不支持；OPC UA 一期只读，也不支持
+
+/** 透传下发：确认后真实发送给设备；Modbus 写操作额外确认功能码和地址 */
+async function handleRawPush() {
+  // 1. 校验载荷
+  const bytes = parseHex(rawPayloadHex.value)
+  if (!bytes) {
+    message.warning('请输入合法的 HEX（偶数位十六进制字符，允许空格）')
+    return
+  }
+  const minBytes = isModbusProduct.value ? MODBUS_PDU_MIN_BYTES : 1
+  const maxBytes = isModbusProduct.value ? MODBUS_PDU_MAX_BYTES : RAW_PAYLOAD_MAX_BYTES
+  if (bytes.length < minBytes || bytes.length > maxBytes) {
+    message.warning(`载荷需为 ${minBytes}~${maxBytes} 字节，当前 ${bytes.length} 字节`)
+    return
+  }
+
+  // 2. 二次确认
+  try {
+    await message.confirm(`将真实发送给设备（${bytes.length} 字节），确认发送？`)
+  } catch {
+    return
+  }
+  const writeName = isModbusProduct.value ? MODBUS_WRITE_FUNCTION_CODES[bytes[0]] : undefined
+  if (writeName) {
+    const functionCode = bytes[0].toString(16).toUpperCase().padStart(2, '0')
+    const address = (bytes[1] << 8) | bytes[2]
+    const addressHex = address.toString(16).toUpperCase().padStart(4, '0')
+    try {
+      await message.confirm(
+        `这是 Modbus 写操作：功能码 0x${functionCode}（${writeName}），地址 ${address}（0x${addressHex}）。确认写入设备？`,
+        '写操作确认'
+      )
+    } catch {
+      return
+    }
+  }
+
+  // 3. 发送
+  rawSending.value = true
+  try {
+    await sendDeviceMessage({
+      deviceId: props.device.id,
+      method: IotDeviceMessageMethodEnum.RAW_PUSH.method,
+      params: { payload: bytesToBase64(bytes) }
+    })
+    message.success('透传下发成功')
+    deviceMessageRef.value!.refresh(deviceMessageRefreshDelay)
+  } finally {
+    rawSending.value = false
+  }
+}
+</script>
+
+<template>
+  <ContentWrap>
+    <ElRow :gutter="20">
+      <!-- 左侧指令调试区域 -->
+      <ElCol :span="12">
+        <ElTabs v-model="activeTab" type="border-card">
+          <!-- 上行指令调试 -->
+          <ElTabPane label="上行指令调试" name="upstream">
+            <ElTabs v-if="activeTab === 'upstream'" v-model="upstreamTab">
+              <!-- 属性上报 -->
+              <ElTabPane label="属性上报" :name="IotDeviceMessageMethodEnum.PROPERTY_POST.method">
+                <ContentWrap>
+                  <ElTable :data="propertyList" :show-overflow-tooltip="true" :stripe="true">
+                    <ElTableColumn
+                      fixed="left"
+                      align="center"
+                      label="功能名称"
+                      prop="name"
+                      width="120"
+                    />
+                    <ElTableColumn
+                      fixed="left"
+                      align="center"
+                      label="标识符"
+                      prop="identifier"
+                      width="120"
+                    />
+                    <ElTableColumn align="center" label="数据类型" width="100">
+                      <template #default="{ row }">{{ row.property?.dataType }}</template>
+                    </ElTableColumn>
+                    <ElTableColumn align="left" label="数据定义" min-width="200">
+                      <template #default="{ row }">
+                        <DataDefinition :data="row" />
+                      </template>
+                    </ElTableColumn>
+                    <ElTableColumn fixed="right" align="center" label="值" width="150">
+                      <template #default="scope">
+                        <ElInput
+                          :model-value="getFormValue(scope.row.identifier)"
+                          @update:model-value="setFormValue(scope.row.identifier, $event)"
+                          placeholder="输入值"
+                          size="small"
+                        />
+                      </template>
+                    </ElTableColumn>
+                  </ElTable>
+                  <div class="flex justify-between items-center mt-4">
+                    <span class="text-sm text-gray-600">
+                      设置属性值后，点击「发送属性上报」按钮
+                    </span>
+                    <ElButton type="primary" @click="handlePropertyPost">发送属性上报</ElButton>
+                  </div>
+                </ContentWrap>
+              </ElTabPane>
+
+              <!-- 事件上报 -->
+              <ElTabPane label="事件上报" :name="IotDeviceMessageMethodEnum.EVENT_POST.method">
+                <ContentWrap>
+                  <ElTable :data="eventList" :show-overflow-tooltip="true" :stripe="true">
+                    <ElTableColumn
+                      fixed="left"
+                      align="center"
+                      label="功能名称"
+                      prop="name"
+                      width="120"
+                    />
+                    <ElTableColumn
+                      fixed="left"
+                      align="center"
+                      label="标识符"
+                      prop="identifier"
+                      width="120"
+                    />
+                    <ElTableColumn align="center" label="数据类型" width="100">
+                      <template #default="{ row }">{{ row.event?.dataType }}</template>
+                    </ElTableColumn>
+                    <ElTableColumn align="left" label="数据定义" min-width="200">
+                      <template #default="{ row }">
+                        <DataDefinition :data="row" />
+                      </template>
+                    </ElTableColumn>
+                    <ElTableColumn align="center" label="值" width="200">
+                      <template #default="scope">
+                        <ElInput
+                          :model-value="getFormValue(scope.row.identifier)"
+                          @update:model-value="setFormValue(scope.row.identifier, $event)"
+                          type="textarea"
+                          :rows="3"
+                          placeholder="输入事件参数（JSON格式）"
+                          size="small"
+                        />
+                      </template>
+                    </ElTableColumn>
+                    <ElTableColumn fixed="right" align="center" label="操作" width="100">
+                      <template #default="scope">
+                        <ElButton type="primary" size="small" @click="handleEventPost(scope.row)">
+                          上报事件
+                        </ElButton>
+                      </template>
+                    </ElTableColumn>
+                  </ElTable>
+                </ContentWrap>
+              </ElTabPane>
+
+              <!-- 状态变更 -->
+              <ElTabPane label="状态变更" :name="IotDeviceMessageMethodEnum.STATE_UPDATE.method">
+                <ContentWrap>
+                  <div class="flex gap-4">
+                    <ElButton type="primary" @click="handleDeviceState(DeviceStateEnum.ONLINE)">
+                      设备上线
+                    </ElButton>
+                    <ElButton type="danger" @click="handleDeviceState(DeviceStateEnum.OFFLINE)">
+                      设备下线
+                    </ElButton>
+                  </div>
+                </ContentWrap>
+              </ElTabPane>
+            </ElTabs>
+          </ElTabPane>
+
+          <!-- 下行指令调试 -->
+          <ElTabPane label="下行指令调试" name="downstream">
+            <ElTabs v-if="activeTab === 'downstream'" v-model="downstreamTab">
+              <!-- 属性调试 -->
+              <ElTabPane label="属性设置" :name="IotDeviceMessageMethodEnum.PROPERTY_SET.method">
+                <ContentWrap>
+                  <ElTable :data="propertyList" :show-overflow-tooltip="true" :stripe="true">
+                    <ElTableColumn
+                      fixed="left"
+                      align="center"
+                      label="功能名称"
+                      prop="name"
+                      width="120"
+                    />
+                    <ElTableColumn
+                      fixed="left"
+                      align="center"
+                      label="标识符"
+                      prop="identifier"
+                      width="120"
+                    />
+                    <ElTableColumn align="center" label="数据类型" width="100">
+                      <template #default="{ row }">{{ row.property?.dataType }}</template>
+                    </ElTableColumn>
+                    <ElTableColumn align="left" label="数据定义" min-width="200">
+                      <template #default="{ row }">
+                        <DataDefinition :data="row" />
+                      </template>
+                    </ElTableColumn>
+                    <ElTableColumn fixed="right" align="center" label="值" width="150">
+                      <template #default="scope">
+                        <ElInput
+                          :model-value="getFormValue(scope.row.identifier)"
+                          @update:model-value="setFormValue(scope.row.identifier, $event)"
+                          placeholder="输入值"
+                          size="small"
+                        />
+                      </template>
+                    </ElTableColumn>
+                  </ElTable>
+                  <div class="flex justify-between items-center mt-4">
+                    <span class="text-sm text-gray-600">
+                      设置属性值后，点击「发送属性设置」按钮
+                    </span>
+                    <ElButton type="primary" @click="handlePropertySet">发送属性设置</ElButton>
+                  </div>
+                </ContentWrap>
+              </ElTabPane>
+
+              <!-- 服务调用 -->
+              <ElTabPane
+                label="设备服务调用"
+                :name="IotDeviceMessageMethodEnum.SERVICE_INVOKE.method"
+              >
+                <ContentWrap>
+                  <ElTable :data="serviceList" :show-overflow-tooltip="true" :stripe="true">
+                    <ElTableColumn
+                      fixed="left"
+                      align="center"
+                      label="服务名称"
+                      prop="name"
+                      width="120"
+                    />
+                    <ElTableColumn
+                      fixed="left"
+                      align="center"
+                      label="标识符"
+                      prop="identifier"
+                      width="120"
+                    />
+                    <ElTableColumn align="left" label="输入参数" min-width="200">
+                      <template #default="{ row }">
+                        <DataDefinition :data="row" />
+                      </template>
+                    </ElTableColumn>
+                    <ElTableColumn align="center" label="参数值" width="200">
+                      <template #default="scope">
+                        <ElInput
+                          :model-value="getFormValue(scope.row.identifier)"
+                          @update:model-value="setFormValue(scope.row.identifier, $event)"
+                          type="textarea"
+                          :rows="3"
+                          placeholder="输入服务参数（JSON格式）"
+                          size="small"
+                        />
+                      </template>
+                    </ElTableColumn>
+                    <ElTableColumn fixed="right" align="center" label="操作" width="100">
+                      <template #default="scope">
+                        <ElButton
+                          type="primary"
+                          size="small"
+                          @click="handleServiceInvoke(scope.row)"
+                        >
+                          服务调用
+                        </ElButton>
+                      </template>
+                    </ElTableColumn>
+                  </ElTable>
+                </ContentWrap>
+              </ElTabPane>
+            </ElTabs>
+          </ElTabPane>
+
+          <!-- 透传下发 -->
+          <ElTabPane v-if="canRawSend" label="透传下发" name="raw">
+            <ContentWrap>
+              <ElAlert
+                v-if="!rawSupported"
+                title="HTTP / CoAP / OPC UA 协议的产品不支持透传下发"
+                type="info"
+                show-icon
+                :closable="false"
+                class="mb-4"
+              />
+              <ElForm label-width="90px">
+                <ElFormItem label="载荷 HEX">
+                  <ElInput
+                    v-model="rawPayloadHex"
+                    type="textarea"
+                    :rows="4"
+                    :disabled="!rawSupported"
+                    :input-style="{ fontFamily: 'monospace' }"
+                    :placeholder="isModbusProduct ? '例如：03 00 00 00 02' : '例如：AA 01 00 DC'"
+                  />
+                </ElFormItem>
+              </ElForm>
+              <div class="flex justify-between items-center mt-4">
+                <span class="text-sm text-gray-600">
+                  <template v-if="isModbusProduct">
+                    填写 Modbus PDU（功能码 + 数据，不含从站地址、CRC、MBAP），5~253 字节
+                  </template>
+                  <template v-else>原样发送给设备，1~4096 字节</template>
+                </span>
+                <ElButton
+                  type="primary"
+                  :disabled="!rawSupported"
+                  :loading="rawSending"
+                  @click="handleRawPush"
+                >
+                  发送
+                </ElButton>
+              </div>
+              <div class="text-xs text-gray-500 mt-2">
+                将真实发送给设备。不提供透传上报的模拟，验证脚本请使用产品详情的「数据解析」调试
+              </div>
+            </ContentWrap>
+          </ElTabPane>
+        </ElTabs>
+      </ElCol>
+
+      <!-- 右侧设备日志区域 -->
+      <ElCol :span="12">
+        <ContentWrap title="设备消息">
+          <DeviceDetailsMessage ref="deviceMessageRef" :device-id="device.id" />
+        </ContentWrap>
+      </ElCol>
+    </ElRow>
+  </ContentWrap>
+</template>

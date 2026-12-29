@@ -1,62 +1,33 @@
-<template>
-  <RecruitCandidateDetailsHeader :candidate="candidate" :loading="loading">
-    <el-button
-      v-hasPermi="['hrm:recruit:candidate:update']"
-      :disabled="!candidate.id"
-      type="primary"
-      @click="openForm"
-    >
-      <Icon class="mr-5px" icon="ep:edit" />编辑
-    </el-button>
-  </RecruitCandidateDetailsHeader>
-  <el-col>
-    <el-tabs v-model="activeTab">
-      <el-tab-pane label="详细资料" name="detail">
-        <RecruitCandidateDetailsInfo :candidate="candidate" />
-      </el-tab-pane>
-      <el-tab-pane label="材料附件" name="file" lazy>
-        <RecruitCandidateMaterialFiles :candidate="candidate" />
-      </el-tab-pane>
-      <el-tab-pane label="面试记录" name="interview" lazy>
-        <RecruitCandidateInterviewList :interview-list="interviewList" />
-      </el-tab-pane>
-      <el-tab-pane label="操作记录" name="operateLog">
-        <OperateLogV2 :log-list="logList" />
-      </el-tab-pane>
-    </el-tabs>
-  </el-col>
-
-  <!-- 表单弹窗：添加/修改 -->
-  <RecruitCandidateForm ref="formRef" @success="getCandidate" />
-</template>
-
+<!-- 候选人详情页 -->
 <script lang="ts" setup>
-import { parseId, isPositiveId } from '@/utils/id'
+import type { HrmOperateLogRespVO } from '@/api/hrm/operate-log'
+import type { HrmRecruitCandidateRespVO } from '@/api/hrm/recruit/candidate'
+import type { HrmRecruitInterviewRespVO } from '@/api/hrm/recruit/interview'
+import { OperateLog } from '@/components/operate-log'
+import { parseId, isPositiveId } from '@/utils'
 
 import { useTagsViewStore } from '@/store/modules/tagsView'
-import type { OperateLogVO } from '@/api/system/operatelog'
 import { getOperateLogPage } from '@/api/hrm/operate-log'
-import * as RecruitCandidateApi from '@/api/hrm/recruit/candidate'
-import * as RecruitInterviewApi from '@/api/hrm/recruit/interview'
-import RecruitCandidateForm from '@/views/hrm/recruit/candidate/RecruitCandidateForm.vue'
-import { HrmBizType } from '@/views/hrm/utils/constants'
-import RecruitCandidateDetailsHeader from './RecruitCandidateDetailsHeader.vue'
-import RecruitCandidateDetailsInfo from './RecruitCandidateDetailsInfo.vue'
-import RecruitCandidateInterviewList from './RecruitCandidateInterviewList.vue'
-import RecruitCandidateMaterialFiles from './RecruitCandidateMaterialFiles.vue'
+import { getRecruitCandidate } from '@/api/hrm/recruit/candidate'
+import { getRecruitInterviewListByCandidate } from '@/api/hrm/recruit/interview'
+import RecruitCandidateForm from '@/views/hrm/recruit/candidate/recruit-candidate-form.vue'
+import { HrmBizType } from '@/utils/constants'
+
+import RecruitCandidateDetailsHeader from './modules/recruit-candidate-details-header.vue'
+import RecruitCandidateDetailsInfo from './modules/recruit-candidate-details-info.vue'
+import RecruitCandidateInterviewList from './modules/recruit-candidate-interview-list.vue'
+import RecruitCandidateMaterialFiles from './modules/recruit-candidate-material-files.vue'
 
 defineOptions({ name: 'HrmRecruitCandidateDetail' })
 
-const route = useRoute() // 路由
-const message = useMessage() // 消息弹窗
-const { currentRoute, push } = useRouter() // 路由操作
-const { delView } = useTagsViewStore() // 视图操作
-const candidateId = (parseId(route.params.id) as number) // 招聘候选人编号
-const loading = ref(true) // 详情的加载中
-const activeTab = ref('detail') // 当前选中的页签
-const candidate = ref<RecruitCandidateApi.HrmRecruitCandidateVO>(
-  {} as RecruitCandidateApi.HrmRecruitCandidateVO
-) // 候选人详情
+const route = useRoute()
+const message = useMessage()
+const { currentRoute, push } = useRouter()
+const { delView } = useTagsViewStore()
+const candidateId = parseId(route.params.id) as number
+const loading = ref(true)
+const activeTab = ref('detail')
+const candidate = ref<Partial<HrmRecruitCandidateRespVO>>({})
 
 /** 关闭窗口 */
 function close() {
@@ -68,7 +39,7 @@ function close() {
 async function getCandidate() {
   loading.value = true
   try {
-    const data = await RecruitCandidateApi.getRecruitCandidate(candidateId)
+    const data = await getRecruitCandidate(candidateId)
     if (!data) {
       message.warning('招聘候选人不存在')
       close()
@@ -81,14 +52,14 @@ async function getCandidate() {
   }
 }
 
-const interviewList = ref<RecruitInterviewApi.HrmRecruitInterviewVO[]>([]) // 面试记录列表
+const interviewList = ref<HrmRecruitInterviewRespVO[]>([])
 
 /** 获取面试记录 */
 async function getInterviewList() {
-  interviewList.value = await RecruitInterviewApi.getRecruitInterviewListByCandidate(candidateId)
+  interviewList.value = await getRecruitInterviewListByCandidate(candidateId)
 }
 
-const logList = ref<OperateLogVO[]>([]) // 操作日志列表
+const logList = ref<HrmOperateLogRespVO[]>([])
 
 /** 获取操作日志 */
 async function getOperateLog() {
@@ -99,11 +70,11 @@ async function getOperateLog() {
   logList.value = data.list
 }
 
-const formRef = ref<InstanceType<typeof RecruitCandidateForm>>() // 表单 Ref
+const formRef = ref<InstanceType<typeof RecruitCandidateForm>>()
 
 /** 编辑 */
-function openForm() {
-  formRef.value?.open('update', candidateId)
+function handleForm() {
+  formRef.value?.open(candidateId)
 }
 
 /** 初始化 */
@@ -116,3 +87,35 @@ onMounted(async () => {
   await getCandidate()
 })
 </script>
+
+<template>
+  <RecruitCandidateDetailsHeader :candidate="candidate" :loading="loading">
+    <ElButton
+      v-hasPermi="['hrm:recruit:candidate:update']"
+      :disabled="!candidate.id"
+      type="primary"
+      @click="handleForm"
+    >
+      <Icon class="mr-5px" icon="ep:edit" />编辑
+    </ElButton>
+  </RecruitCandidateDetailsHeader>
+  <ElCol>
+    <ElTabs v-model="activeTab">
+      <ElTabPane label="详细资料" name="detail">
+        <RecruitCandidateDetailsInfo :candidate="candidate" />
+      </ElTabPane>
+      <ElTabPane label="材料附件" name="file" lazy>
+        <RecruitCandidateMaterialFiles :candidate="candidate" />
+      </ElTabPane>
+      <ElTabPane label="面试记录" name="interview" lazy>
+        <RecruitCandidateInterviewList :interview-list="interviewList" />
+      </ElTabPane>
+      <ElTabPane label="操作记录" name="operateLog">
+        <OperateLog :loading="loading" :log-list="logList" />
+      </ElTabPane>
+    </ElTabs>
+  </ElCol>
+
+  <!-- 表单弹窗：添加/修改 -->
+  <RecruitCandidateForm ref="formRef" @success="getCandidate" />
+</template>

@@ -1,0 +1,302 @@
+<!-- 联系人新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { CrmContactRespVO, CrmContactSaveReqVO } from '@/api/crm/contact'
+
+import {
+  createContact,
+  getContact,
+  getContactListByCustomer,
+  updateContact
+} from '@/api/crm/contact'
+import { EMAIL_REGEX, MOBILE_REGEX } from '@/utils'
+import { getCurrentUserId } from '@/utils/auth'
+import { DICT_TYPE } from '@/utils/constants'
+import { getBoolDictOptions, getIntDictOptions } from '@/utils/dict'
+import { CustomerSelect } from '@/views/crm/customer/components'
+import { AreaCascader } from '@/views/system/area/components'
+import { UserSelect } from '@/views/system/user/components'
+
+/** 表单数据：customerDefault 表示客户由入口带入、不允许修改 */
+type ContactFormData = Partial<CrmContactSaveReqVO> & { customerDefault?: boolean }
+
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const title = computed(() => `${formData.value.id ? '编辑' : '新增'}联系人`)
+const formLoading = ref(false)
+const defaultData: ContactFormData = {
+  id: undefined,
+  name: undefined,
+  customerId: undefined,
+  contactNextTime: undefined,
+  ownerUserId: 0,
+  mobile: undefined,
+  telephone: undefined,
+  qq: undefined,
+  wechat: undefined,
+  email: undefined,
+  areaId: undefined,
+  detailAddress: undefined,
+  sex: undefined,
+  master: false,
+  post: undefined,
+  parentId: undefined,
+  remark: undefined,
+  businessId: undefined,
+  customerDefault: false
+}
+const formData = ref<ContactFormData>({ ...defaultData })
+const formRules = reactive<FormRules<CrmContactSaveReqVO>>({
+  name: [{ required: true, message: '姓名不能为空', trigger: 'blur' }],
+  customerId: [{ required: true, message: '客户不能为空', trigger: 'change' }],
+  ownerUserId: [{ required: true, message: '负责人不能为空', trigger: 'change' }],
+  mobile: [{ pattern: MOBILE_REGEX, message: '请输入正确的手机号码', trigger: 'blur' }],
+  email: [{ pattern: EMAIL_REGEX, message: '邮箱格式不正确', trigger: ['blur', 'change'] }]
+})
+const formRef = ref<FormInstance>()
+const contactList = ref<CrmContactRespVO[]>([]) // 当前客户的联系人，用于选择直属上级
+
+/** 打开表单 */
+async function open(id?: number, customerId?: number, businessId?: number) {
+  dialogVisible.value = true
+  resetForm()
+  if (id) {
+    formData.value.id = id
+    formLoading.value = true
+    try {
+      formData.value = await getContact(id)
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+  } else {
+    if (customerId) {
+      formData.value.customerId = customerId
+      formData.value.customerDefault = true // 默认客户的选择，不允许变
+    }
+    // 自动关联 businessId 商机编号
+    if (businessId) {
+      formData.value.businessId = businessId
+    }
+  }
+  // 加载当前客户的联系人
+  await getContactList()
+  // 新增时默认负责人为自己
+  if (!formData.value.id) {
+    formData.value.ownerUserId = getCurrentUserId()
+  }
+}
+
+/** 加载当前客户的联系人 */
+async function getContactList() {
+  if (!formData.value.customerId) {
+    contactList.value = []
+    return
+  }
+  contactList.value = await getContactListByCustomer(formData.value.customerId)
+}
+
+/** 客户切换时，清空并重新加载直属上级 */
+async function handleCustomerChange() {
+  formData.value.parentId = undefined
+  await getContactList()
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    const data = formData.value as CrmContactSaveReqVO
+    if (!formData.value.id) {
+      await createContact(data)
+    } else {
+      await updateContact(data)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = { ...defaultData }
+  formRef.value?.resetFields()
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog v-model="dialogVisible" :title="title">
+    <ElForm
+      ref="formRef"
+      v-loading="formLoading"
+      :model="formData"
+      :rules="formRules"
+      label-width="100px"
+    >
+      <ElRow>
+        <ElCol :span="12">
+          <ElFormItem label="联系人姓名" prop="name">
+            <ElInput v-model="formData.name" placeholder="请输入姓名" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="负责人" prop="ownerUserId">
+            <UserSelect
+              v-model="formData.ownerUserId"
+              :disabled="!!formData.id"
+              :clearable="false"
+              placeholder="请选择负责人"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="12">
+          <ElFormItem label="客户名称" prop="customerId">
+            <CustomerSelect
+              :disabled="formData.customerDefault"
+              v-model="formData.customerId"
+              placeholder="请选择客户"
+              class="w-1/1"
+              @change="handleCustomerChange"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="手机" prop="mobile">
+            <ElInput v-model="formData.mobile" placeholder="请输入手机" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="12">
+          <ElFormItem label="电话" prop="telephone">
+            <ElInput v-model="formData.telephone" placeholder="请输入电话" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="邮箱" prop="email">
+            <ElInput v-model="formData.email" placeholder="请输入邮箱" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="12">
+          <ElFormItem label="微信" prop="wechat">
+            <ElInput v-model="formData.wechat" placeholder="请输入微信" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="QQ" prop="qq">
+            <ElInput v-model="formData.qq" placeholder="请输入 QQ" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="12">
+          <ElFormItem label="职位" prop="post">
+            <ElInput v-model="formData.post" placeholder="请输入职位" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="关键决策人" prop="master" style="width: 400px">
+            <ElRadioGroup v-model="formData.master">
+              <ElRadio
+                v-for="dict in getBoolDictOptions(DICT_TYPE.INFRA_BOOLEAN_STRING)"
+                :key="String(dict.value)"
+                :value="dict.value"
+              >
+                {{ dict.label }}
+              </ElRadio>
+            </ElRadioGroup>
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="12">
+          <ElFormItem label="性别" prop="sex">
+            <ElSelect v-model="formData.sex" placeholder="请选择" class="w-1/1">
+              <ElOption
+                v-for="dict in getIntDictOptions(DICT_TYPE.SYSTEM_USER_SEX)"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="直属上级" prop="parentId">
+            <ElSelect
+              v-model="formData.parentId"
+              :disabled="!formData.customerId"
+              placeholder="请选择直属上级"
+              class="w-1/1"
+            >
+              <ElOption
+                v-for="item in contactList"
+                :key="item.id"
+                :disabled="item.id == formData.id"
+                :label="item.name"
+                :value="item.id"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="12">
+          <ElFormItem label="地址" prop="areaId">
+            <AreaCascader v-model="formData.areaId" class="w-1/1" placeholder="请选择城市" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="详细地址" prop="detailAddress">
+            <ElInput v-model="formData.detailAddress" placeholder="请输入详细地址" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="12">
+          <ElFormItem label="下次联系时间" prop="contactNextTime">
+            <ElDatePicker
+              v-model="formData.contactNextTime"
+              placeholder="选择下次联系时间"
+              type="datetime"
+              value-format="x"
+              class="!w-1/1"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="备注" prop="remark">
+            <ElInput type="textarea" v-model="formData.remark" placeholder="请输入备注" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+    </ElForm>
+    <template #footer>
+      <ElButton :disabled="formLoading" type="primary" @click="submitForm">确 定</ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+</template>

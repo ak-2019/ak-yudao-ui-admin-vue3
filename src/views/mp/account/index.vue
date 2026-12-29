@@ -1,131 +1,40 @@
-<template>
-  <doc-alert title="公众号接入" url="https://doc.iocoder.cn/mp/account/" />
-
-  <!-- 搜索工作栏 -->
-  <ContentWrap>
-    <el-form
-      class="-mb-15px"
-      :model="queryParams"
-      ref="queryFormRef"
-      :inline="true"
-      label-width="68px"
-    >
-      <el-form-item label="名称" prop="name">
-        <el-input
-          v-model="queryParams.name"
-          placeholder="请输入名称"
-          clearable
-          @keyup.enter="handleQuery"
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" />搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" />重置</el-button>
-        <el-button type="primary" @click="openForm('create')" v-hasPermi="['mp:account:create']">
-          <Icon icon="ep:plus" class="mr-5px" /> 新增
-        </el-button>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap>
-    <el-table v-loading="loading" :data="list">
-      <el-table-column label="名称" align="center" prop="name" />
-      <el-table-column label="微信号" align="center" prop="account" width="180" />
-      <el-table-column label="appId" align="center" prop="appId" width="180" />
-      <el-table-column label="服务器地址(URL)" align="center" prop="appId" width="360">
-        <template #default="scope">
-          {{ 'http://服务端地址/admin-api/mp/open/' + scope.row.appId }}
-        </template>
-      </el-table-column>
-      <el-table-column label="二维码" align="center" prop="qrCodeUrl">
-        <template #default="scope">
-          <img
-            v-if="scope.row.qrCodeUrl"
-            :src="scope.row.qrCodeUrl"
-            alt="二维码"
-            style="display: inline-block; height: 100px"
-          />
-          <el-button
-            link
-            type="primary"
-            @click="handleGenerateQrCode(scope.row)"
-            v-hasPermi="['mp:account:qr-code']"
-          >
-            生成二维码
-          </el-button>
-        </template>
-      </el-table-column>
-      <el-table-column label="备注" align="center" prop="remark" />
-      <el-table-column label="操作" align="center">
-        <template #default="scope">
-          <el-button
-            link
-            type="primary"
-            @click="openForm('update', scope.row.id)"
-            v-hasPermi="['mp:account:update']"
-          >
-            编辑
-          </el-button>
-          <el-button
-            link
-            type="danger"
-            @click="handleDelete(scope.row.id)"
-            v-hasPermi="['mp:account:delete']"
-          >
-            删除
-          </el-button>
-          <el-button
-            link
-            type="danger"
-            @click="handleCleanQuota(scope.row)"
-            v-hasPermi="['mp:account:clear-quota']"
-          >
-            清空 API 配额
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    <!-- 分页 -->
-    <Pagination
-      :total="total"
-      v-model:page="queryParams.pageNo"
-      v-model:limit="queryParams.pageSize"
-      @pagination="getList"
-    />
-  </ContentWrap>
-
-  <!-- 对话框(添加 / 修改) -->
-  <AccountForm ref="formRef" @success="getList" />
-</template>
+<!-- 公众号账号列表页 -->
 <script lang="ts" setup>
-import * as AccountApi from '@/api/mp/account'
-import AccountForm from './AccountForm.vue'
+import type { FormInstance } from 'element-plus'
+
+import type { MpAccountPageReqVO, MpAccountRespVO } from '@/api/mp/account'
+
+import {
+  clearAccountQuota,
+  deleteAccount,
+  generateAccountQrCode,
+  getAccountPage
+} from '@/api/mp/account'
+
+import AccountForm from './modules/form.vue'
 
 defineOptions({ name: 'MpAccount' })
 
-const message = useMessage() // 消息弹窗
-const { t } = useI18n() // 国际化
+const message = useMessage()
 
-const loading = ref(true) // 列表的加载中
-const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
-const queryParams = reactive({
+const loading = ref(true)
+const total = ref(0)
+const list = ref<MpAccountRespVO[]>([])
+const queryParams = reactive<MpAccountPageReqVO>({
   pageNo: 1,
   pageSize: 10,
-  name: null,
-  account: null,
-  appId: null
+  name: undefined,
+  account: undefined,
+  appId: undefined
 })
-const queryFormRef = ref() // 搜索的表单
+const queryFormRef = ref<FormInstance>()
+const formRef = ref<InstanceType<typeof AccountForm>>()
 
-/** 查询列表 */
-const getList = async () => {
+/** 刷新列表 */
+async function handleRefresh() {
   loading.value = true
   try {
-    const data = await AccountApi.getAccountPage(queryParams)
+    const data = await getAccountPage(queryParams)
     list.value = data.list
     total.value = data.total
   } finally {
@@ -133,63 +42,166 @@ const getList = async () => {
   }
 }
 
-/** 搜索按钮操作 */
-const handleQuery = () => {
+/** 搜索列表 */
+function handleQuery() {
   queryParams.pageNo = 1
-  getList()
+  handleRefresh()
 }
 
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value.resetFields()
+/** 重置搜索条件 */
+function handleReset() {
+  queryFormRef.value?.resetFields()
   handleQuery()
 }
 
-/** 添加/修改操作 */
-const formRef = ref()
-const openForm = (type: string, id?: number) => {
-  formRef.value.open(type, id)
+/** 新增或编辑公众号账号 */
+function handleForm(id?: number) {
+  formRef.value?.open(id)
 }
 
-/** 删除按钮操作 */
-const handleDelete = async (id) => {
+/** 删除公众号账号 */
+async function handleDelete(id: number) {
   try {
-    // 删除的二次确认
     await message.delConfirm()
-    // 发起删除
-    await AccountApi.deleteAccount(id)
-    message.success(t('common.delSuccess'))
-    // 刷新列表
-    await getList()
-  } catch {}
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteAccount(id)
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
 }
 
-/** 生成二维码的按钮操作 */
-const handleGenerateQrCode = async (row) => {
+/** 生成公众号二维码 */
+async function handleGenerateQrCode(row: MpAccountRespVO) {
   try {
-    // 生成二维码的二次确认
     await message.confirm('是否确认生成公众号账号编号为"' + row.name + '"的二维码?')
-    // 发起生成二维码
-    await AccountApi.generateAccountQrCode(row.id)
-    message.success('生成二维码成功')
-    // 刷新列表
-    await getList()
-  } catch {}
+  } catch {
+    return
+  }
+  // 发起生成二维码
+  await generateAccountQrCode(row.id)
+  message.success('生成二维码成功')
+  // 刷新列表
+  await handleRefresh()
 }
 
-/** 清空二维码 API 配额的按钮操作 */
-const handleCleanQuota = async (row) => {
+/** 清空公众号 API 配额 */
+async function handleCleanQuota(row: MpAccountRespVO) {
   try {
-    // 清空 API 配额的二次确认
     await message.confirm('是否确认清空生成公众号账号编号为"' + row.name + '"的 API 配额?')
-    // 发起清空 API 配额
-    await AccountApi.clearAccountQuota(row.id)
-    message.success('清空 API 配额成功')
-  } catch {}
+  } catch {
+    return
+  }
+  // 发起清空 API 配额
+  await clearAccountQuota(row.id)
+  message.success('清空 API 配额成功')
 }
 
-/** 初始化 **/
-onMounted(() => {
-  getList()
-})
+/** 初始化 */
+onMounted(handleRefresh)
 </script>
+
+<template>
+  <DocAlert title="公众号接入" url="https://doc.iocoder.cn/mp/account/" />
+
+  <!-- 搜索工作栏 -->
+  <ContentWrap>
+    <ElForm
+      class="-mb-15px"
+      :model="queryParams"
+      ref="queryFormRef"
+      :inline="true"
+      label-width="68px"
+    >
+      <ElFormItem label="名称" prop="name">
+        <ElInput
+          v-model="queryParams.name"
+          placeholder="请输入名称"
+          clearable
+          @keyup.enter="handleQuery"
+          class="!w-240px"
+        />
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery"><Icon icon="ep:search" class="mr-5px" />搜索</ElButton>
+        <ElButton @click="handleReset"><Icon icon="ep:refresh" class="mr-5px" />重置</ElButton>
+        <ElButton type="primary" @click="handleForm()" v-hasPermi="['mp:account:create']">
+          <Icon icon="ep:plus" class="mr-5px" /> 新增
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
+  </ContentWrap>
+
+  <!-- 列表 -->
+  <ContentWrap>
+    <ElTable v-loading="loading" :data="list">
+      <ElTableColumn label="名称" align="center" prop="name" />
+      <ElTableColumn label="微信号" align="center" prop="account" width="180" />
+      <ElTableColumn label="appId" align="center" prop="appId" width="180" />
+      <ElTableColumn label="服务器地址(URL)" align="center" prop="appId" width="360">
+        <template #default="scope">
+          {{ 'http://服务端地址/admin-api/mp/open/' + scope.row.appId }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="二维码" align="center" prop="qrCodeUrl">
+        <template #default="scope">
+          <img
+            v-if="scope.row.qrCodeUrl"
+            :src="scope.row.qrCodeUrl"
+            alt="二维码"
+            style="display: inline-block; height: 100px"
+          />
+          <ElButton
+            link
+            type="primary"
+            @click="handleGenerateQrCode(scope.row)"
+            v-hasPermi="['mp:account:qr-code']"
+          >
+            生成二维码
+          </ElButton>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="备注" align="center" prop="remark" />
+      <ElTableColumn label="操作" align="center">
+        <template #default="scope">
+          <ElButton
+            link
+            type="primary"
+            @click="handleForm(scope.row.id)"
+            v-hasPermi="['mp:account:update']"
+          >
+            编辑
+          </ElButton>
+          <ElButton
+            link
+            type="danger"
+            @click="handleDelete(scope.row.id)"
+            v-hasPermi="['mp:account:delete']"
+          >
+            删除
+          </ElButton>
+          <ElButton
+            link
+            type="danger"
+            @click="handleCleanQuota(scope.row)"
+            v-hasPermi="['mp:account:clear-quota']"
+          >
+            清空 API 配额
+          </ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+    <!-- 分页 -->
+    <Pagination
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      @pagination="handleRefresh"
+    />
+  </ContentWrap>
+
+  <!-- 对话框(添加 / 修改) -->
+  <AccountForm ref="formRef" @success="handleRefresh" />
+</template>

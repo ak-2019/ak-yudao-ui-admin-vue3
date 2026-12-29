@@ -1,0 +1,260 @@
+<!-- 设备台账新增和编辑表单 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { MesDvMachineryRespVO, MesDvMachinerySaveReqVO } from '@/api/mes/dv/machinery'
+
+import { createMachinery, getMachinery, updateMachinery } from '@/api/mes/dv/machinery'
+import { generateAutoCode } from '@/api/mes/md/auto-code/record'
+import {
+  BarcodeBizTypeEnum,
+  DICT_TYPE,
+  MesAutoCodeRuleCode,
+  MesDvMachineryStatusEnum
+} from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+import { DvMachineryTypeSelect } from '@/views/mes/dv/machinery/type/components'
+import { MdWorkshopSelect } from '@/views/mes/md/workstation/workshop/components'
+import { BarcodeDetail } from '@/views/mes/wm/barcode/components'
+
+import MachineryCheckRecordList from './check-record-list.vue'
+import MachineryMaintenRecordList from './mainten-record-list.vue'
+import MachineryRepairList from './repair-list.vue'
+
+defineOptions({ name: 'MachineryForm' })
+const emit = defineEmits<{ success: [] }>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const formType = ref('') // 表单的类型：create - 新增；update - 编辑；detail - 详情
+const isDetail = computed(() => formType.value === 'detail')
+const title = computed(() => {
+  const titles: Record<string, string> = {
+    create: '新增设备',
+    update: '编辑设备',
+    detail: '查看设备'
+  }
+  return titles[formType.value] || formType.value
+})
+const formLoading = ref(false)
+const activeTab = ref('check')
+const defaultData: Partial<MesDvMachineryRespVO> = {
+  id: undefined,
+  code: undefined,
+  name: undefined,
+  brand: undefined,
+  specification: undefined,
+  machineryTypeId: undefined,
+  workshopId: undefined,
+  status: MesDvMachineryStatusEnum.STOP,
+  lastCheckTime: undefined,
+  lastMaintenTime: undefined,
+  remark: undefined
+}
+const formData = ref<Partial<MesDvMachineryRespVO>>({ ...defaultData })
+const formRules = reactive<FormRules>({
+  code: [{ required: true, message: '设备编码不能为空', trigger: 'blur' }],
+  name: [{ required: true, message: '设备名称不能为空', trigger: 'blur' }],
+  machineryTypeId: [{ required: true, message: '设备类型不能为空', trigger: 'change' }],
+  workshopId: [{ required: true, message: '所属车间不能为空', trigger: 'change' }],
+  status: [{ required: true, message: '设备状态不能为空', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>()
+const barcodeDetailRef = ref<InstanceType<typeof BarcodeDetail>>()
+
+/** 查看条码 */
+function handleBarcode() {
+  barcodeDetailRef.value?.openByBusiness(
+    formData.value.id!,
+    BarcodeBizTypeEnum.MACHINERY,
+    formData.value.code,
+    formData.value.name
+  )
+}
+
+/** 生成设备编码 */
+async function generateCode() {
+  formData.value.code = await generateAutoCode(MesAutoCodeRuleCode.DV_MACHINERY_CODE)
+}
+
+/** 打开表单 */
+async function open(type: string, id?: number) {
+  dialogVisible.value = true
+  formType.value = type
+  resetForm()
+  // 编辑/详情时，加载数据
+  if (id) {
+    formLoading.value = true
+    try {
+      const data = await getMachinery(id)
+      if (!data) {
+        message.warning('记录不存在或已删除')
+        dialogVisible.value = false
+        return
+      }
+      formData.value = data
+    } catch (error) {
+      dialogVisible.value = false
+      throw error
+    } finally {
+      formLoading.value = false
+    }
+    activeTab.value = 'check'
+  }
+}
+
+/** 提交表单 */
+async function submitForm() {
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+  formLoading.value = true
+  try {
+    // 提交请求
+    const data = formData.value as MesDvMachinerySaveReqVO
+    if (formType.value === 'create') {
+      await createMachinery(data)
+    } else {
+      await updateMachinery(data)
+    }
+    message.success('操作成功')
+    dialogVisible.value = false
+    // 发送操作成功的事件
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+/** 重置表单 */
+function resetForm() {
+  formData.value = { ...defaultData }
+  formRef.value?.resetFields()
+  activeTab.value = 'check'
+}
+
+/** 供父组件打开表单弹窗 */
+defineExpose({ open })
+</script>
+
+<template>
+  <Dialog :title="title" v-model="dialogVisible" width="960px">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="120px"
+      v-loading="formLoading"
+      :disabled="isDetail"
+    >
+      <ElRow>
+        <ElCol :span="24">
+          <ElFormItem label="设备编码" prop="code">
+            <ElInput v-model="formData.code" placeholder="请输入设备编码">
+              <template #append>
+                <ElButton @click="generateCode" :disabled="formType !== 'create'"> 生成 </ElButton>
+              </template>
+            </ElInput>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="设备名称" prop="name">
+            <ElInput v-model="formData.name" placeholder="请输入设备名称" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="品牌" prop="brand">
+            <ElInput v-model="formData.brand" placeholder="请输入品牌" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="8">
+          <ElFormItem label="设备类型" prop="machineryTypeId">
+            <DvMachineryTypeSelect v-model="formData.machineryTypeId" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="所属车间" prop="workshopId">
+            <MdWorkshopSelect v-model="formData.workshopId" placeholder="请选择所属车间" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="8">
+          <ElFormItem label="设备状态" prop="status">
+            <ElSelect v-model="formData.status" placeholder="请选择状态" class="!w-1/1">
+              <ElOption
+                v-for="dict in getIntDictOptions(DICT_TYPE.MES_DV_MACHINERY_STATUS)"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="8">
+          <ElFormItem label="规格型号" prop="specification">
+            <ElInput v-model="formData.specification" placeholder="请输入规格型号" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol v-if="isDetail" :span="8">
+          <ElFormItem label="最近点检时间" prop="lastCheckTime">
+            <ElDatePicker
+              v-model="formData.lastCheckTime"
+              type="datetime"
+              value-format="x"
+              class="!w-1/1"
+              disabled
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol v-if="isDetail" :span="8">
+          <ElFormItem label="最近保养时间" prop="lastMaintenTime">
+            <ElDatePicker
+              v-model="formData.lastMaintenTime"
+              type="datetime"
+              value-format="x"
+              class="!w-1/1"
+              disabled
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+      <ElRow>
+        <ElCol :span="24">
+          <ElFormItem label="备注" prop="remark">
+            <ElInput type="textarea" v-model="formData.remark" placeholder="请输入备注" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+    </ElForm>
+
+    <!-- 编辑/详情时显示子资源 Tab -->
+    <ElTabs v-if="formType !== 'create' && formData.id" v-model="activeTab" class="mt-10px">
+      <ElTabPane label="点检记录" name="check" lazy>
+        <MachineryCheckRecordList :machinery-id="formData.id" />
+      </ElTabPane>
+      <ElTabPane label="保养记录" name="mainten" lazy>
+        <MachineryMaintenRecordList :machinery-id="formData.id" />
+      </ElTabPane>
+      <ElTabPane label="维修记录" name="repair" lazy>
+        <MachineryRepairList :machinery-id="formData.id" />
+      </ElTabPane>
+    </ElTabs>
+    <template #footer>
+      <ElButton v-if="isDetail && formData.id" type="primary" plain @click="handleBarcode">
+        查看条码
+      </ElButton>
+      <ElButton v-if="!isDetail" @click="submitForm" type="primary" :disabled="formLoading">
+        确 定
+      </ElButton>
+      <ElButton @click="dialogVisible = false">取 消</ElButton>
+    </template>
+  </Dialog>
+  <!-- 条码详情弹窗（详情模式下展示） -->
+  <BarcodeDetail ref="barcodeDetailRef" />
+</template>
