@@ -23,7 +23,7 @@ import dayjs from 'dayjs'
 import type { EChartsOption } from 'echarts'
 import { macd, stochastic } from 'technicalindicators'
 import type { StockDailyPriceVO } from '@/api/finance/stock'
-import { Echart } from '@/components/Echart'
+import { Echart } from '@/components/echart'
 
 defineOptions({ name: 'StockTechnicalAnalysisChart' })
 

@@ -169,7 +169,7 @@
 <script setup lang="ts">
 import type { EChartsOption } from 'echarts'
 import type { ECElementEvent } from 'echarts/core'
-import { Echart } from '@/components/Echart'
+import { Echart } from '@/components/echart'
 import {
   StockAiAnalysisApi,
   type StockAiBehaviorPatternVO,

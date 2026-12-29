@@ -55,7 +55,7 @@
 
 <script setup lang="ts">
 import type { StockAiAnalysisSessionVO } from '@/api/finance/stock/ai-analysis'
-import MarkdownView from '@/components/MarkdownView/index.vue'
+import MarkdownView from '@/components/markdown-view/markdown-view.vue'
 
 defineOptions({ name: 'StockAiInputContextPanel' })
 

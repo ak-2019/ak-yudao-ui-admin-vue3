@@ -771,7 +771,7 @@ import type {
   StockTradePlanCheckStatus,
   StockTradeEpisodeStatus
 } from '@/api/finance/stock/ai-analysis'
-import { Echart } from '@/components/Echart'
+import { Echart } from '@/components/echart'
 
 defineOptions({ name: 'FinanceStockAiDashboardPanel' })
 

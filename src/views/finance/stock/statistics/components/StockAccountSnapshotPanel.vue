@@ -90,7 +90,7 @@
 <script setup lang="ts">
 import dayjs from 'dayjs'
 import type { EChartsOption } from 'echarts'
-import { Echart } from '@/components/Echart'
+import { Echart } from '@/components/echart'
 import { StockPositionApi, type StockPositionAssetSnapshotVO } from '@/api/finance/stock/position'
 
 type RangeKey = '7d' | '30d' | 'all'

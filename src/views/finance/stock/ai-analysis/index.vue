@@ -541,7 +541,7 @@ import {
   type StockAiAnalysisSessionVO,
   type StockSystemAnalysisVO
 } from '@/api/finance/stock/ai-analysis'
-import MarkdownView from '@/components/MarkdownView/index.vue'
+import MarkdownView from '@/components/markdown-view/markdown-view.vue'
 import StockAiCapabilityTrend from './components/StockAiCapabilityTrend.vue'
 import StockAiDashboardPanel from './components/StockAiDashboardPanel.vue'
 import StockAiInputContextPanel from './components/StockAiInputContextPanel.vue'
@@ -549,7 +549,7 @@ import StockAiRulePanel from './components/StockAiRulePanel.vue'
 import StockTradePlanDialog from '../components/StockTradePlanDialog.vue'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
 import download from '@/utils/download'
-import { formatDate } from '@/utils/formatTime'
+import { formatDate } from '@/utils/date'
 import { financeDateRangeShortcuts } from '@/views/finance/utils/dateShortcuts'
 import { useClipboard } from '@vueuse/core'
 
