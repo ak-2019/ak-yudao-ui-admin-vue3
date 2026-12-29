@@ -1,7 +1,13 @@
 <template>
-  <StockWorkspaceNav />
+  <div class="finance-stock-page">
+    <StockWorkspaceNav />
   <ContentWrap>
-    <div class="trade-toolbar">
+    <StockPageHeader
+      title="成交记录"
+      subtitle="登记成交、银证转账与费用流水，快速查看区间汇总与资金流向"
+      icon="ep:list"
+    />
+    <div class="trade-toolbar finance-toolbar">
       <el-input
         v-model="query.keyword"
         class="trade-search"
@@ -342,12 +348,14 @@
     </template>
   </el-dialog>
   <StockTradePlanDialog ref="tradePlanDialogRef" />
+  </div>
 </template>
 
 <script setup lang="ts">
 import Decimal from 'decimal.js'
 import dayjs from 'dayjs'
 import { Search } from '@element-plus/icons-vue'
+import StockPageHeader from '../components/StockPageHeader.vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { FinanceMarket, StockApi, StockSearchVO } from '@/api/finance/stock'
 import {
@@ -786,8 +794,18 @@ onMounted(loadData)
 .summary-metric {
   min-width: 0;
   padding: 12px 14px;
-  background: var(--el-fill-color-lighter);
+  background: var(--finance-surface-muted);
+  border: 1px solid var(--finance-border);
   border-left: 3px solid var(--el-border-color);
+  border-radius: 10px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.summary-metric:hover {
+  border-color: var(--el-border-color);
+  box-shadow: 0 4px 14px rgb(15 23 42 / 5%);
 }
 
 .summary-metric span {

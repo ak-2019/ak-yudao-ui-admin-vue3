@@ -1,5 +1,6 @@
 <template>
-  <StockWorkspaceNav />
+  <div class="finance-stock-page">
+    <StockWorkspaceNav />
   <ContentWrap>
     <StockWorkspaceHeader
       v-model:selected-keys="selectedStockKeys"
@@ -568,6 +569,7 @@
       </el-button>
     </template>
   </el-dialog>
+  </div>
 </template>
 
 <script setup lang="ts">

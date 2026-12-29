@@ -22,8 +22,9 @@ import { setupElementPlus } from '@/plugins/element-plus'
 // 引入全局样式
 import '@/styles/index.scss'
 
-// 引入财务定制主题变量
+// 引入财务定制主题变量与工作台骨架样式
 import '@/views/finance/stock/styles/tokens.css'
+import '@/views/finance/stock/styles/workspace.css'
 
 // 路由
 import router, { setupRouter } from '@/router'

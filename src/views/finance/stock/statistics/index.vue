@@ -1,20 +1,23 @@
 <template>
-  <StockWorkspaceNav />
+  <div class="finance-stock-page">
+    <StockWorkspaceNav />
   <ContentWrap>
-    <div class="workspace-heading">
-      <div>
-        <div class="workspace-heading__title">每日综合统计</div>
-        <div class="workspace-heading__meta">按交易日观察选股结果，趋势节点可直接查看逐股明细</div>
-      </div>
-      <el-button
-        :loading="rebuildLoading"
-        v-hasPermi="['finance:stock-statistics:query']"
-        @click="handleRebuild"
-      >
-        <Icon icon="ep:refresh" class="mr-5px" />
-        重建历史
-      </el-button>
-    </div>
+    <StockPageHeader
+      title="每日综合统计"
+      subtitle="按交易日观察选股结果，趋势节点可直接查看逐股明细"
+      icon="ep:data-line"
+    >
+      <template #actions>
+        <el-button
+          :loading="rebuildLoading"
+          v-hasPermi="['finance:stock-statistics:query']"
+          @click="handleRebuild"
+        >
+          <Icon icon="ep:refresh" class="mr-5px" />
+          重建历史
+        </el-button>
+      </template>
+    </StockPageHeader>
 
     <div class="query-band">
       <el-button-group class="quick-range">
@@ -589,6 +592,7 @@
       <el-button @click="detailVisible = false">关闭</el-button>
     </template>
   </el-dialog>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -607,6 +611,7 @@ import {
   StockStatisticsType
 } from '@/api/finance/stock'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
+import StockPageHeader from '../components/StockPageHeader.vue'
 import StockAccountSnapshotPanel from './components/StockAccountSnapshotPanel.vue'
 import { financeChartPalette } from '@/views/finance/stock/theme'
 
@@ -1398,10 +1403,11 @@ onMounted(loadTrend)
 
 .query-band {
   gap: 10px;
-  padding: 14px 0;
-  margin-top: 14px;
-  border-top: 1px solid var(--el-border-color-lighter);
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  padding: 10px 12px;
+  margin-top: 0;
+  background: var(--finance-surface-muted);
+  border: 1px solid var(--finance-border);
+  border-radius: 10px;
 }
 
 .quick-range {

@@ -7,6 +7,7 @@
         type="button"
         class="stock-workspace-nav__item"
         :class="{ 'is-active': item.key === activeKey }"
+        :aria-current="item.key === activeKey ? 'page' : undefined"
         @click="navigate(item.path)"
       >
         <Icon :icon="item.icon" />
@@ -97,13 +98,17 @@ const navigate = async (path: string) => {
 
 <style scoped lang="scss">
 .stock-workspace-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
-  min-height: 48px;
-  padding: 6px 10px;
-  margin-bottom: 12px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
+  min-height: 52px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--finance-surface) 88%, transparent);
+  border: 1px solid var(--finance-border);
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgb(15 23 42 / 5%);
+  backdrop-filter: blur(12px);
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -112,24 +117,31 @@ const navigate = async (path: string) => {
 .stock-workspace-nav__items {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.stock-workspace-nav__items::-webkit-scrollbar {
+  display: none;
 }
 
 .stock-workspace-nav__item {
   display: inline-flex;
-  min-height: 34px;
-  padding: 0 12px;
+  min-height: 36px;
+  padding: 0 14px;
   font-size: 13px;
-  color: var(--el-text-color-secondary);
+  font-weight: 500;
+  color: var(--finance-text-secondary);
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 4px;
+  border-radius: 8px;
   transition:
     color 0.2s ease,
-    background-color 0.2s ease;
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
@@ -143,29 +155,53 @@ const navigate = async (path: string) => {
 .stock-workspace-nav__item.is-active {
   font-weight: 600;
   color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 22%, transparent);
 }
 
 .stock-workspace-nav__context {
   display: inline-flex;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--finance-text-secondary);
   white-space: nowrap;
   flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
-@media (width <= 900px) {
+.stock-workspace-nav__context > span {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
   .stock-workspace-nav {
+    position: static;
     align-items: stretch;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .stock-workspace-nav__item {
+    padding: 0 12px;
   }
 
   .stock-workspace-nav__context {
     justify-content: space-between;
     padding: 0 4px;
+  }
+
+  .stock-workspace-nav__context > span {
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stock-workspace-nav__item {
+    transition: none;
   }
 }
 </style>

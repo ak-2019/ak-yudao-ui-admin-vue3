@@ -1,5 +1,6 @@
 <template>
-  <StockWorkspaceNav />
+  <div class="finance-stock-page">
+    <StockWorkspaceNav />
   <ContentWrap>
     <StockPortfolioOverview
       :summary="summary"
@@ -880,6 +881,7 @@
   <StockPortfolioImportDialog ref="importDialogRef" @success="handleImportSuccess" />
   <StockDetailDrawer ref="detailRef" @changed="refreshAll" />
   <StockTradePlanDialog ref="tradePlanDialogRef" />
+  </div>
 </template>
 
 <script setup lang="ts">

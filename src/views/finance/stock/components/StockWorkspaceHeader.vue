@@ -2,6 +2,7 @@
   <div class="workspace-heading">
     <div class="workspace-heading__main">
       <div class="workspace-title-row">
+        <span class="workspace-title-icon"><Icon icon="ep:data-analysis" /></span>
         <h2>股票工作台</h2>
         <el-tag v-if="activeGroupName" type="info" effect="plain">{{ activeGroupName }}</el-tag>
       </div>
@@ -168,18 +169,32 @@ const emit = defineEmits<{
   gap: 8px;
 }
 
+.workspace-title-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  font-size: 19px;
+  color: var(--finance-accent);
+  background: var(--finance-accent-soft);
+  border: 1px solid var(--finance-accent-border);
+  border-radius: 10px;
+  place-items: center;
+}
+
 .workspace-title-row h2 {
   margin: 0;
-  font-size: 18px;
-  line-height: 1.4;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
   letter-spacing: 0;
   color: var(--el-text-color-primary);
 }
 
 .workspace-context {
-  margin-top: 4px;
+  margin-top: 6px;
+  padding-left: 48px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--finance-text-secondary);
 }
 
 .workspace-context span + span::before {
@@ -232,7 +247,7 @@ const emit = defineEmits<{
   gap: 6px;
 }
 
-@media (width <= 720px) {
+@media (max-width: 768px) {
   .workspace-heading,
   .stock-add-bar {
     align-items: stretch;
@@ -252,6 +267,13 @@ const emit = defineEmits<{
     align-items: flex-start;
     flex-direction: column;
     gap: 2px;
+    padding-left: 0;
+  }
+
+  .workspace-title-icon {
+    width: 34px;
+    height: 34px;
+    font-size: 17px;
   }
 
   .workspace-context span + span::before {

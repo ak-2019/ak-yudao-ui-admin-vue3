@@ -1,6 +1,7 @@
 <template>
   <div class="portfolio-header">
     <div class="portfolio-title">
+      <span class="portfolio-title-icon"><Icon icon="ep:wallet-filled" /></span>
       <div>
         <h1>我的持仓</h1>
         <p>
@@ -173,10 +174,24 @@ const changeClass = (value?: number | null) => changeClassValue(value, 'profit')
   gap: 10px;
 }
 
+.portfolio-title-icon {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+  color: var(--finance-accent);
+  background: var(--finance-accent-soft);
+  border: 1px solid var(--finance-accent-border);
+  border-radius: 10px;
+  place-items: center;
+}
+
 .portfolio-title h1 {
   margin: 0;
   font-size: 20px;
-  line-height: 1.3;
+  font-weight: 700;
+  line-height: 1.35;
   letter-spacing: 0;
 }
 
@@ -199,10 +214,11 @@ const changeClass = (value?: number | null) => changeClassValue(value, 'profit')
 .portfolio-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: 18px;
+  margin-top: 16px;
   overflow: hidden;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 4px;
+  background: var(--finance-surface-muted);
+  border: 1px solid var(--finance-border);
+  border-radius: 10px;
 }
 
 .summary-metric {

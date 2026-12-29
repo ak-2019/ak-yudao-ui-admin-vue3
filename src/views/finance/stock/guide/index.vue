@@ -1,37 +1,38 @@
 <template>
-  <StockWorkspaceNav />
+  <div class="finance-stock-page">
+    <StockWorkspaceNav />
   <ContentWrap>
-    <div class="guide-header">
-      <div class="guide-header__content">
-        <div class="guide-header__eyebrow">投资分析使用指南</div>
-        <h1 class="guide-header__title">股票分析功能介绍</h1>
-        <p class="guide-header__description">
-          集中说明股票跟踪、价格维护、详情分析、每日成功率、持仓和成交记录的操作入口与数据口径。
-        </p>
-      </div>
-      <div class="guide-actions">
-        <el-button type="primary" @click="goTo('/finance/stock-analysis')">
-          <Icon icon="ep:data-analysis" class="mr-5px" />
-          前往股票分析
-        </el-button>
-        <el-button @click="goTo('/finance/stock-statistics')">
-          <Icon icon="ep:data-line" class="mr-5px" />
-          前往每日综合统计
-        </el-button>
-        <el-button @click="goTo('/finance/stock-position')">
-          <Icon icon="ep:wallet-filled" class="mr-5px" />
-          前往我的持仓
-        </el-button>
-        <el-button @click="goTo('/finance/stock-trade-record')">
-          <Icon icon="ep:list" class="mr-5px" />
-          前往成交记录
-        </el-button>
-        <el-button @click="goTo('/finance/stock-ai-analysis')">
-          <Icon icon="ep:cpu" class="mr-5px" />
-          前往 AI 决策复盘
-        </el-button>
-      </div>
-    </div>
+    <StockPageHeader
+      eyebrow="投资分析使用指南"
+      title="股票分析功能介绍"
+      subtitle="集中说明股票跟踪、价格维护、详情分析、每日成功率、持仓和成交记录的操作入口与数据口径。"
+      icon="ep:reading"
+    >
+      <template #actions>
+        <div class="guide-actions">
+          <el-button type="primary" @click="goTo('/finance/stock-analysis')">
+            <Icon icon="ep:data-analysis" class="mr-5px" />
+            前往股票分析
+          </el-button>
+          <el-button @click="goTo('/finance/stock-statistics')">
+            <Icon icon="ep:data-line" class="mr-5px" />
+            前往每日综合统计
+          </el-button>
+          <el-button @click="goTo('/finance/stock-position')">
+            <Icon icon="ep:wallet-filled" class="mr-5px" />
+            前往我的持仓
+          </el-button>
+          <el-button @click="goTo('/finance/stock-trade-record')">
+            <Icon icon="ep:list" class="mr-5px" />
+            前往成交记录
+          </el-button>
+          <el-button @click="goTo('/finance/stock-ai-analysis')">
+            <Icon icon="ep:cpu" class="mr-5px" />
+            前往 AI 决策复盘
+          </el-button>
+        </div>
+      </template>
+    </StockPageHeader>
     <el-alert
       type="info"
       :closable="false"
@@ -413,10 +414,12 @@
       </el-tab-pane>
     </el-tabs>
   </ContentWrap>
+  </div>
 </template>
 
 <script setup lang="ts">
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
+import StockPageHeader from '../components/StockPageHeader.vue'
 
 defineOptions({ name: 'FinanceStockGuide' })
 
@@ -1364,10 +1367,13 @@ const snapshotDetailFields: FieldGuide[] = [
 
 .guide-actions {
   display: flex;
-  flex: 0 0 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
+}
+
+.guide-table-wrap {
+  overflow-x: auto;
 }
 
 .guide-tabs :deep(.el-tabs__header) {

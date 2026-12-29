@@ -1,5 +1,5 @@
 <template>
-  <div class="stock-ai-page">
+  <div class="stock-ai-page finance-stock-page">
     <StockWorkspaceNav />
     <header class="command-bar">
       <div class="page-identity">
@@ -1654,20 +1654,20 @@ onBeforeUnmount(() => {
 <style scoped lang="scss">
 .stock-ai-page {
   min-height: calc(100vh - 110px);
-  padding: 16px;
   color: var(--el-text-color-primary);
-  background: var(--el-bg-color-page);
 }
 
 .command-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 14px;
   min-height: 68px;
-  padding: 10px 16px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 6px 6px 0 0;
+  padding: 12px 18px;
+  background: var(--finance-surface);
+  border: 1px solid var(--finance-border);
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgb(15 23 42 / 4%);
 }
 
 .page-identity,
@@ -1692,12 +1692,13 @@ onBeforeUnmount(() => {
 
 .page-icon {
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   font-size: 20px;
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-  border-radius: 6px;
+  color: var(--finance-accent);
+  background: var(--finance-accent-soft);
+  border: 1px solid var(--finance-accent-border);
+  border-radius: 10px;
   place-items: center;
 }
 
@@ -1709,8 +1710,9 @@ h2 {
 }
 
 h1 {
-  font-size: 18px;
-  line-height: 26px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 h2 {
@@ -1756,11 +1758,10 @@ h2 {
 .analysis-controls {
   display: grid;
   gap: 10px;
-  padding: 10px 14px;
-  background: var(--el-bg-color);
-  border-right: 1px solid var(--el-border-color-light);
-  border-bottom: 1px solid var(--el-border-color-light);
-  border-left: 1px solid var(--el-border-color-light);
+  padding: 12px 18px;
+  background: var(--finance-surface);
+  border: 1px solid var(--finance-border);
+  border-radius: 12px;
 }
 
 .scope-control,
@@ -1818,22 +1819,22 @@ h2 {
   min-height: 42px;
   padding: 0 16px;
   font-size: 13px;
-  color: var(--el-color-warning-dark-2);
-  background: var(--el-color-warning-light-9);
-  border-right: 1px solid var(--el-color-warning-light-7);
-  border-left: 1px solid var(--el-color-warning-light-7);
+  color: var(--finance-warning-text);
+  background: var(--finance-warning-soft);
+  border: 1px solid color-mix(in srgb, var(--finance-warning) 35%, transparent);
+  border-radius: 10px;
 }
 
 .research-workspace {
   display: grid;
   grid-template-columns: 224px minmax(620px, 1fr) 260px;
   align-items: start;
-  min-height: 720px;
-  margin-top: 12px;
+  min-height: 680px;
+  margin-top: 0;
   overflow: hidden;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 6px;
+  background: var(--finance-surface);
+  border: 1px solid var(--finance-border);
+  border-radius: 12px;
 }
 
 .analysis-nav-panel {
@@ -3091,6 +3092,34 @@ h2 {
 
   .user-message {
     max-width: 90%;
+  }
+}
+
+@media (max-width: 768px) {
+  .command-bar {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 12px 14px;
+  }
+
+  .command-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .analysis-controls {
+    padding: 10px 12px;
+  }
+
+  .scope-control,
+  .date-control {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .control-label {
+    flex: none;
   }
 }
 </style>
