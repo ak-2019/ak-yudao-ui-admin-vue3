@@ -580,15 +580,10 @@ import Sortable from 'sortablejs'
 import { checkPermi } from '@/utils/permission'
 import { financeDateRangeShortcuts } from '@/views/finance/utils/dateShortcuts'
 import {
-  FinanceMarket,
-  MarketDataResult,
-  MarketDataStatus,
   StockApi,
   StockGroupVO,
   StockIndustrySyncVO,
   StockMarketSearchVO,
-  StockQuoteVO,
-  StockPriceChangeVO,
   StockSearchVO,
   StockTagVO,
   StockTrackVO,
@@ -611,58 +606,41 @@ import StockStatisticsSummary from './components/StockStatisticsSummary.vue'
 import StockWorkspaceHeader from './components/StockWorkspaceHeader.vue'
 import StockWorkspaceNav from './components/StockWorkspaceNav.vue'
 import { useStockWorkspaceCache } from './composables/useStockWorkspaceCache'
+import {
+  columnPresets,
+  defaultTableColumns,
+  loadTableColumns,
+  loadTableDensity,
+  loadVisibleColumnKeys,
+  marketLabels,
+  sortValueGetters,
+  statusLabel,
+  statusTagType,
+  STOCK_COLUMN_ORDER_KEY,
+  STOCK_TABLE_DENSITY_KEY,
+  STOCK_VISIBLE_COLUMNS_KEY,
+  tableDensityOptions,
+  textCollator
+} from './stock-table'
+import type {
+  ActiveFilterChip,
+  DataSyncCommand,
+  FilterChipKey,
+  GroupViewMode,
+  SortKey,
+  SortOrder,
+  StockRowCommand,
+  StockScopeFilter,
+  StockSearchOption,
+  StockTableColumn,
+  StockTableRef,
+  StockTrackRow,
+  TableDensity,
+  TableSortChange,
+  TagMatchMode
+} from './stock-table'
 
 defineOptions({ name: 'FinanceStockAnalysis' })
-
-type StockSearchSource = 'local' | 'market'
-type StockRowCommand = 'group' | 'tag' | 'tracking' | 'delete'
-type GroupViewMode = 'stocks' | 'information'
-type TagMatchMode = 'ALL' | 'ANY'
-type StockScopeFilter = 'ALL' | 'ACTIVE' | 'UNTRACKED' | 'QUOTE_ISSUE'
-type TableDensity = 'compact' | 'standard'
-type FilterChipKey = 'province' | 'city' | 'industry' | 'tags' | 'trackingDate'
-type DataSyncCommand = 'market' | 'profile' | 'information'
-
-interface StockSearchOption {
-  key: string
-  source: StockSearchSource
-  stockId: number | null
-  symbol: string
-  market: FinanceMarket
-  marketName: string
-  code: string
-  name: string
-  provider: string | null
-  local: boolean
-  tracked: boolean
-  disabled: boolean
-}
-
-interface StockTrackRow extends StockTrackVO {
-  quote?: MarketDataResult<StockQuoteVO>
-  quoteLoading: boolean
-  priceChange?: StockPriceChangeVO
-}
-
-interface ActiveFilterChip {
-  key: FilterChipKey
-  label: string
-}
-
-type SortOrder = 'ascending' | 'descending' | null
-type SortValue = number | string | null | undefined
-
-interface TableSortChange {
-  prop: string | null
-  order: SortOrder
-}
-
-interface StockTableRef {
-  $el: HTMLElement
-  clearSelection: () => void
-  sort: (prop: string, order: Exclude<SortOrder, null>) => void
-  toggleRowSelection: (row: StockTrackRow, selected?: boolean) => void
-}
 
 const message = useMessage()
 const workspaceCache = useStockWorkspaceCache()
@@ -714,13 +692,6 @@ let searchRequestId = 0
 let listRequestId = 0
 let columnSortable: Sortable | undefined
 
-const marketLabels: Record<FinanceMarket, string> = {
-  SSE: '沪市',
-  SZSE: '深市',
-  BSE: '北交所'
-}
-
-const textCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
 const canUpdateGroup = checkPermi(['finance:stock-track:update'])
 const canDeleteTrack = checkPermi(['finance:stock-track:delete'])
 const canSyncStockProfile = checkPermi(['finance:stock:update'])
@@ -740,11 +711,6 @@ const stockScopeOptions = [
   { label: '未设日期', value: 'UNTRACKED' },
   { label: '行情异常', value: 'QUOTE_ISSUE' }
 ]
-const tableDensityOptions = [
-  { label: '紧凑', value: 'compact' },
-  { label: '标准', value: 'standard' }
-]
-
 const activeGroup = computed(() => groups.value.find((group) => group.id === activeGroupId.value))
 const activeGroupTracks = computed(() =>
   activeGroupId.value === undefined
@@ -876,140 +842,7 @@ const statisticsDistribution = computed(() => {
   return { win, loss, flat: Math.max(0, 100 - win - loss) }
 })
 
-const sortValueGetters = {
-  name: (row: StockTrackRow) => row.name,
-  symbol: (row: StockTrackRow) => row.symbol,
-  province: (row: StockTrackRow) => row.province,
-  city: (row: StockTrackRow) => row.city,
-  industry: (row: StockTrackRow) => row.industry,
-  tags: (row: StockTrackRow) => row.tags.map((tag) => tag.name).join('、'),
-  market: (row: StockTrackRow) => marketLabels[row.market],
-  trackingStartDate: (row: StockTrackRow) => row.trackingStartDate,
-  trackingEndDate: (row: StockTrackRow) => row.trackingEndDate,
-  openPrice: (row: StockTrackRow) => row.quote?.data?.openPrice,
-  latestPrice: (row: StockTrackRow) => row.quote?.data?.latestPrice,
-  highPrice: (row: StockTrackRow) => row.quote?.data?.highPrice,
-  lowPrice: (row: StockTrackRow) => row.quote?.data?.lowPrice,
-  changePercent: (row: StockTrackRow) => row.quote?.data?.changePercent,
-  fiveDayChangePercent: (row: StockTrackRow) => row.priceChange?.fiveDayChangePercent,
-  tenDayChangePercent: (row: StockTrackRow) => row.priceChange?.tenDayChangePercent,
-  trackingCumulativeChangePercent: (row: StockTrackRow) =>
-    row.priceChange?.trackingCumulativeChangePercent,
-  quoteStatus: (row: StockTrackRow) => statusLabel(row.quote?.status),
-  quoteTime: (row: StockTrackRow) =>
-    row.quote?.sourceTime ? dayjs(row.quote.sourceTime).valueOf() : null
-} satisfies Record<string, (row: StockTrackRow) => SortValue>
-
-type SortKey = keyof typeof sortValueGetters
-
-interface StockTableColumn {
-  key: SortKey
-  label: string
-  width?: number
-  minWidth?: number
-  align?: 'left' | 'center' | 'right'
-  showOverflowTooltip?: boolean
-}
-
-const STOCK_COLUMN_ORDER_KEY = 'finance-stock-analysis:column-order'
-const STOCK_VISIBLE_COLUMNS_KEY = 'finance-stock-analysis:visible-columns'
-const STOCK_TABLE_DENSITY_KEY = 'finance-stock-analysis:table-density'
-const defaultTableColumns: StockTableColumn[] = [
-  { key: 'name', label: '股票名称', minWidth: 116 },
-  { key: 'tags', label: '标签', minWidth: 180 },
-  { key: 'trackingStartDate', label: '开始跟踪', width: 120, align: 'center' },
-  { key: 'trackingEndDate', label: '结束跟踪', width: 120, align: 'center' },
-  { key: 'fiveDayChangePercent', label: '跟踪 5 日涨幅', width: 140, align: 'right' },
-  { key: 'tenDayChangePercent', label: '跟踪 10 日涨幅', width: 148, align: 'right' },
-  {
-    key: 'trackingCumulativeChangePercent',
-    label: '跟踪累计涨幅',
-    width: 148,
-    align: 'right'
-  },
-  { key: 'changePercent', label: '涨幅', width: 104, align: 'right' },
-  { key: 'industry', label: '行业', minWidth: 136, showOverflowTooltip: true },
-  { key: 'openPrice', label: '开盘', width: 104, align: 'right' },
-  { key: 'latestPrice', label: '最新', width: 104, align: 'right' },
-  { key: 'highPrice', label: '最高', width: 104, align: 'right' },
-  { key: 'lowPrice', label: '最低', width: 104, align: 'right' },
-  { key: 'province', label: '省份', width: 104, showOverflowTooltip: true },
-  { key: 'city', label: '城市', width: 112, showOverflowTooltip: true },
-  { key: 'symbol', label: '股票代码', width: 128 },
-  { key: 'market', label: '市场', width: 90, align: 'center' },
-  { key: 'quoteStatus', label: '行情状态', width: 120, align: 'center' },
-  { key: 'quoteTime', label: '行情时间', minWidth: 176 }
-]
-
-const columnPresets: Record<'core' | 'tracking', SortKey[]> = {
-  core: [
-    'name',
-    'tags',
-    'trackingStartDate',
-    'fiveDayChangePercent',
-    'tenDayChangePercent',
-    'trackingCumulativeChangePercent',
-    'changePercent',
-    'latestPrice',
-    'industry',
-    'quoteStatus'
-  ],
-  tracking: [
-    'name',
-    'tags',
-    'trackingStartDate',
-    'trackingEndDate',
-    'fiveDayChangePercent',
-    'tenDayChangePercent',
-    'trackingCumulativeChangePercent',
-    'changePercent',
-    'latestPrice',
-    'industry',
-    'province',
-    'city'
-  ]
-}
-
-const isSortKey = (value: unknown): value is SortKey =>
-  typeof value === 'string' && value in sortValueGetters
-
-const loadTableColumns = (): StockTableColumn[] => {
-  try {
-    const stored = localStorage.getItem(STOCK_COLUMN_ORDER_KEY)
-    if (!stored) return defaultTableColumns.map((column) => ({ ...column }))
-    const parsed: unknown = JSON.parse(stored)
-    if (!Array.isArray(parsed)) return defaultTableColumns.map((column) => ({ ...column }))
-    const storedKeys = Array.from(new Set(parsed.filter(isSortKey)))
-    const orderedKeys = [
-      ...storedKeys,
-      ...defaultTableColumns.map((column) => column.key).filter((key) => !storedKeys.includes(key))
-    ]
-    return orderedKeys
-      .map((key) => defaultTableColumns.find((column) => column.key === key))
-      .filter((column): column is StockTableColumn => Boolean(column))
-      .map((column) => ({ ...column }))
-  } catch {
-    return defaultTableColumns.map((column) => ({ ...column }))
-  }
-}
-
 const tableColumns = ref<StockTableColumn[]>(loadTableColumns())
-
-const loadVisibleColumnKeys = (): SortKey[] => {
-  try {
-    const stored = localStorage.getItem(STOCK_VISIBLE_COLUMNS_KEY)
-    if (!stored) return defaultTableColumns.map((column) => column.key)
-    const parsed: unknown = JSON.parse(stored)
-    if (!Array.isArray(parsed)) return defaultTableColumns.map((column) => column.key)
-    const keys = Array.from(new Set(parsed.filter(isSortKey)))
-    return keys.length > 0 ? keys : defaultTableColumns.map((column) => column.key)
-  } catch {
-    return defaultTableColumns.map((column) => column.key)
-  }
-}
-
-const loadTableDensity = (): TableDensity =>
-  localStorage.getItem(STOCK_TABLE_DENSITY_KEY) === 'standard' ? 'standard' : 'compact'
 
 const visibleColumnKeys = ref<SortKey[]>(loadVisibleColumnKeys())
 const tableDensity = ref<TableDensity>(loadTableDensity())
@@ -1727,22 +1560,6 @@ const handleBatchUpdated = async (changedTrackIds?: number[]) => {
     changedTrackIds?.length ? detailRef.value?.refreshDailyData(changedTrackIds) : undefined
   ])
 }
-
-const statusLabel = (status?: MarketDataStatus) =>
-  ({
-    REALTIME: '实时',
-    DELAYED: '延迟',
-    CACHED: '缓存',
-    UNAVAILABLE: '不可用'
-  })[status ?? 'UNAVAILABLE']
-
-const statusTagType = (status?: MarketDataStatus): 'success' | 'warning' | 'danger' | 'info' =>
-  ({
-    REALTIME: 'success',
-    DELAYED: 'info',
-    CACHED: 'warning',
-    UNAVAILABLE: 'danger'
-  })[status ?? 'UNAVAILABLE'] as 'success' | 'warning' | 'danger' | 'info'
 
 watch(selectedProvince, () => {
   if (selectedCity.value && !cityOptions.value.includes(selectedCity.value)) {

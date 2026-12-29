@@ -432,19 +432,29 @@
 </template>
 
 <script setup lang="ts">
-import dayjs from 'dayjs'
-import { formatDateTime } from '@/views/finance/stock/utils/format'
 import type { FormInstance, FormRules } from 'element-plus'
 import { StockApi, type FinanceMarket, type StockSearchVO } from '@/api/finance/stock'
 import {
   StockTradePlanApi,
-  type StockTradePlanRecommendationDraftVO,
   type StockTradePlanRecommendationVO,
-  type StockTradePlanSaveVO,
   type StockTradePlanStatus,
   type StockTradePlanTemplateVO,
   type StockTradePlanVO
 } from '@/api/finance/stock/trade-plan'
+import {
+  buildTradePlanPayload,
+  draftFieldKeys,
+  emptyForm,
+  formatRecommendationNumber,
+  formatRecommendationRange as formatRecommendationRangeValue,
+  formatTime,
+  isEmptyValue,
+  isPlanModified,
+  statusLabels,
+  statusOptions,
+  statusTypes
+} from './trade-plan-utils'
+import type { TradePlanForm } from './trade-plan-utils'
 
 defineOptions({ name: 'FinanceStockTradePlanDialog' })
 
@@ -455,29 +465,6 @@ export interface StockTradePlanDialogContext {
   code?: string | null
   name?: string | null
   episodeId?: string
-}
-
-interface TradePlanForm {
-  id?: number
-  stockId?: number
-  episodeId: string
-  status: StockTradePlanStatus
-  tradeStyle: string
-  strategyType: string
-  entryLogic: string
-  triggerCondition: string
-  invalidationCondition: string
-  plannedBuyPriceMin?: number
-  plannedBuyPriceMax?: number
-  stopLossPrice?: number
-  targetPrice?: number
-  maxPositionRate?: number
-  maxLossAmount?: number
-  plannedHoldingDays?: number
-  exitReason: string
-  changeReason: string
-  emotionTag: string
-  reviewRemark: string
 }
 
 const emit = defineEmits<{ saved: [] }>()
@@ -500,39 +487,7 @@ const advancedSections = ref<string[]>([])
 const formRef = ref<FormInstance>()
 let stockSearchRequestId = 0
 
-const emptyForm = (): TradePlanForm => ({
-  episodeId: '',
-  status: 'DRAFT',
-  tradeStyle: '',
-  strategyType: '',
-  entryLogic: '',
-  triggerCondition: '',
-  invalidationCondition: '',
-  exitReason: '',
-  changeReason: '',
-  emotionTag: '',
-  reviewRemark: ''
-})
 const form = reactive<TradePlanForm>(emptyForm())
-
-const statusOptions: Array<{ label: string; value: StockTradePlanStatus }> = [
-  { label: '草稿', value: 'DRAFT' },
-  { label: '执行中', value: 'ACTIVE' },
-  { label: '已完成', value: 'COMPLETED' },
-  { label: '已归档', value: 'ARCHIVED' }
-]
-const statusLabels: Record<StockTradePlanStatus, string> = {
-  DRAFT: '草稿',
-  ACTIVE: '执行中',
-  COMPLETED: '已完成',
-  ARCHIVED: '已归档'
-}
-const statusTypes: Record<StockTradePlanStatus, 'info' | 'primary' | 'success' | 'warning'> = {
-  DRAFT: 'info',
-  ACTIVE: 'primary',
-  COMPLETED: 'success',
-  ARCHIVED: 'warning'
-}
 
 const selectedSearchStock = computed(() =>
   stockOptions.value.find((item) => item.id === selectedSearchStockId.value)
@@ -649,23 +604,6 @@ const generateRecommendation = async () => {
   }
 }
 
-const draftFieldKeys: Array<keyof StockTradePlanRecommendationDraftVO> = [
-  'tradeStyle',
-  'strategyType',
-  'entryLogic',
-  'triggerCondition',
-  'invalidationCondition',
-  'plannedBuyPriceMin',
-  'plannedBuyPriceMax',
-  'stopLossPrice',
-  'targetPrice',
-  'maxPositionRate',
-  'maxLossAmount',
-  'plannedHoldingDays'
-]
-
-const isEmptyValue = (value: unknown) => value === undefined || value === null || value === ''
-
 const fillRecommendation = (overwrite: boolean) => {
   const draft = recommendation.value?.draft
   if (!draft) return
@@ -701,16 +639,8 @@ const applyRecommendation = async () => {
   }
 }
 
-const formatRecommendationNumber = (value?: number | null) =>
-  value == null ? '数据不足' : value.toFixed(3)
-
-const formatRecommendationRange = () => {
-  const draft = recommendation.value?.draft
-  if (!draft) return '数据不足'
-  const min = formatRecommendationNumber(draft.plannedBuyPriceMin)
-  const max = formatRecommendationNumber(draft.plannedBuyPriceMax)
-  return min === '数据不足' && max === '数据不足' ? min : `${min} - ${max}`
-}
+const formatRecommendationRange = () =>
+  formatRecommendationRangeValue(recommendation.value?.draft)
 
 const selectPlan = (plan: StockTradePlanVO) => {
   Object.assign(form, {
@@ -776,39 +706,16 @@ const handleSearchStockChange = async () => {
   await loadPlans()
 }
 
-const optionalText = (value: string) => value.trim() || undefined
-const buildPayload = (): StockTradePlanSaveVO => ({
-  stockId: form.stockId!,
-  status: form.status,
-  episodeId: optionalText(form.episodeId),
-  tradeStyle: optionalText(form.tradeStyle),
-  strategyType: optionalText(form.strategyType),
-  entryLogic: optionalText(form.entryLogic),
-  triggerCondition: optionalText(form.triggerCondition),
-  invalidationCondition: optionalText(form.invalidationCondition),
-  plannedBuyPriceMin: form.plannedBuyPriceMin,
-  plannedBuyPriceMax: form.plannedBuyPriceMax,
-  stopLossPrice: form.stopLossPrice,
-  targetPrice: form.targetPrice,
-  maxPositionRate: form.maxPositionRate,
-  maxLossAmount: form.maxLossAmount,
-  plannedHoldingDays: form.plannedHoldingDays,
-  exitReason: optionalText(form.exitReason),
-  changeReason: optionalText(form.changeReason),
-  emotionTag: optionalText(form.emotionTag),
-  reviewRemark: optionalText(form.reviewRemark)
-})
-
 const submitPlan = async () => {
   if (!form.stockId || !(await formRef.value?.validate())) return
   submitLoading.value = true
   try {
     let savedId = form.id
     if (form.id) {
-      await StockTradePlanApi.update({ id: form.id, ...buildPayload() })
+      await StockTradePlanApi.update({ id: form.id, ...buildTradePlanPayload(form) })
       message.success('交易计划已更新，原始建立时间保持不变')
     } else {
-      savedId = await StockTradePlanApi.create(buildPayload())
+      savedId = await StockTradePlanApi.create(buildTradePlanPayload(form))
       message.success('事前交易计划已建立')
     }
     await loadPlans()
@@ -829,10 +736,6 @@ const deletePlan = async () => {
   await loadPlans()
   emit('saved')
 }
-
-const isPlanModified = (plan: StockTradePlanVO) =>
-  dayjs(plan.planModifiedTime).diff(dayjs(plan.establishedTime), 'second') > 0
-const formatTime = (value?: string | null) => formatDateTime(value, 'YYYY-MM-DD HH:mm')
 
 defineExpose({ open })
 </script>

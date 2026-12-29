@@ -706,10 +706,30 @@ import {
   StockBenchmarkDetailVO,
   StockCapabilityAnalysisVO,
   StockCapabilityCohortVO,
-  StockCapabilityFactVO,
-  StockReliabilityLevel,
-  StockStatisticsResult
 } from '@/api/finance/stock'
+import {
+  buildDistributionChartOptions,
+  buildQualityMetrics,
+  changeClass,
+  cohortHorizons,
+  compareFactRows,
+  displayDailyChange,
+  findCohortMetric,
+  formatPercent,
+  formatPoints,
+  reliabilityLabel,
+  reliabilityTagType,
+  resultLabel,
+  resultTagType
+} from '../capability-utils'
+import type {
+  BenchmarkOutcomeFilter,
+  DetailMode,
+  DetailResultFilter,
+  DetailSort,
+  DetailStatusFilter,
+  SortOrder
+} from '../capability-utils'
 
 defineOptions({ name: 'StockCapabilityAnalysisPanel' })
 
@@ -718,14 +738,6 @@ const props = defineProps<{
   refreshKey?: number
 }>()
 
-type SortOrder = 'ascending' | 'descending' | null
-type DetailSort = { prop: string; order: SortOrder }
-type DetailResultFilter = 'ALL' | StockStatisticsResult | 'MISSING'
-type DetailStatusFilter = 'ALL' | 'ACTIVE' | 'ENDED'
-type DetailMode = 'CAPABILITY' | 'BENCHMARK'
-type BenchmarkOutcomeFilter = 'ALL' | 'OUTPERFORM' | 'LAG' | 'MISSING'
-
-const cohortHorizons = ['D0', 'D1', 'D3', 'D5', 'D10']
 const chartPalette = financeChartPalette()
 const analysis = ref<StockCapabilityAnalysisVO>()
 const localLoading = ref(false)
@@ -751,105 +763,11 @@ const startedFacts = computed(
     ) ?? []
 )
 
-const qualityMetrics = computed(() => {
-  if (!analysis.value) return []
-  const facts = analysis.value.stocks
-  return [
-    {
-      key: 'pool',
-      label: '个股池',
-      value: analysis.value.quality.poolStockCount,
-      trackIds: facts.map((fact) => fact.trackId)
-    },
-    {
-      key: 'started',
-      label: '已开始',
-      value: analysis.value.quality.startedCount,
-      trackIds: startedFacts.value.map((fact) => fact.trackId)
-    },
-    {
-      key: 'active',
-      label: '当前有效',
-      value: analysis.value.quality.currentActiveCount,
-      trackIds: facts.filter((fact) => fact.activeAsOf).map((fact) => fact.trackId)
-    },
-    {
-      key: 'ended',
-      label: '已结束',
-      value: analysis.value.quality.endedCount,
-      trackIds: facts
-        .filter((fact) => fact.trackingEndDate && fact.trackingEndDate < analysis.value!.asOfDate)
-        .map((fact) => fact.trackId)
-    },
-    {
-      key: 'valid',
-      label: '累计有效',
-      value: analysis.value.quality.cumulativeValidCount,
-      trackIds: facts
-        .filter((fact) => fact.cumulativeChangePercent !== null)
-        .map((fact) => fact.trackId)
-    },
-    {
-      key: 'daily-missing',
-      label: '当日缺失',
-      value: analysis.value.quality.dailyMissingCount,
-      trackIds: facts
-        .filter((fact) => fact.activeAsOf && fact.currentDailyChangePercent === null)
-        .map((fact) => fact.trackId)
-    },
-    {
-      key: 'd0-missing',
-      label: '跟踪日缺失',
-      value: analysis.value.quality.d0MissingCount,
-      trackIds: startedFacts.value.filter((fact) => !fact.d0Available).map((fact) => fact.trackId)
-    },
-    {
-      key: 'under-5',
-      label: '不足 5 日',
-      value: analysis.value.quality.insufficient5Count,
-      trackIds: startedFacts.value
-        .filter((fact) => fact.validTradingDays < 5)
-        .map((fact) => fact.trackId)
-    },
-    {
-      key: 'under-10',
-      label: '不足 10 日',
-      value: analysis.value.quality.insufficient10Count,
-      trackIds: startedFacts.value
-        .filter((fact) => fact.validTradingDays < 10)
-        .map((fact) => fact.trackId)
-    }
-  ]
-})
+const qualityMetrics = computed(() => buildQualityMetrics(analysis.value, startedFacts.value))
 
-const distributionChartOptions = computed<EChartsOption>(() => ({
-  grid: { left: 20, right: 18, top: 18, bottom: 20, containLabel: true },
-  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-  xAxis: {
-    type: 'category',
-    data: analysis.value?.distribution.buckets.map((bucket) => bucket.label) ?? [],
-    axisLabel: { interval: 0 }
-  },
-  yAxis: {
-    type: 'value',
-    name: '股票数',
-    minInterval: 1,
-    splitLine: { lineStyle: { color: chartPalette.border } }
-  },
-  series: [
-    {
-      id: 'capability-distribution',
-      type: 'bar',
-      cursor: 'pointer',
-      barMaxWidth: 48,
-      data:
-        analysis.value?.distribution.buckets.map((bucket, index) => ({
-          value: bucket.count,
-          itemStyle: { color: [chartPalette.upStrong, chartPalette.warning, chartPalette.accent, chartPalette.downStrong][index] }
-        })) ?? []
-    }
-  ]
-}))
+const distributionChartOptions = computed<EChartsOption>(() =>
+  buildDistributionChartOptions(analysis.value, chartPalette)
+)
 
 const benchmarkTrackIds = computed(
   () => benchmarkResult.value?.data?.details.map((detail) => detail.trackId) ?? []
@@ -1050,9 +968,6 @@ const reload = async () => {
   await Promise.all([loadAnalysis(), loadBenchmark()])
 }
 
-const findCohortMetric = (cohort: StockCapabilityCohortVO, horizon: string) =>
-  cohort.horizons.find((metric) => metric.horizon === horizon)
-
 const openCohortDetail = (cohort: StockCapabilityCohortVO, horizon: string) => {
   const metric = findCohortMetric(cohort, horizon)
   if (!metric) return
@@ -1089,116 +1004,6 @@ const handleDistributionClick = (event: ECElementEvent) => {
 
 const handleDetailSortChange = ({ prop, order }: { prop: string | null; order: SortOrder }) => {
   detailSort.value = { prop: prop || '', order }
-}
-
-function compareNullable<T>(
-  left: T | null | undefined,
-  right: T | null | undefined,
-  order: Exclude<SortOrder, null>,
-  compare: (leftValue: T, rightValue: T) => number
-) {
-  if (left === null || left === undefined) return right === null || right === undefined ? 0 : 1
-  if (right === null || right === undefined) return -1
-  const result = compare(left, right)
-  return order === 'ascending' ? result : -result
-}
-
-const compareText = (
-  left: string | null | undefined,
-  right: string | null | undefined,
-  order: Exclude<SortOrder, null>
-) => compareNullable(left, right, order, (a, b) => a.localeCompare(b, 'zh-CN', { numeric: true }))
-
-const compareNumber = (
-  left: number | null | undefined,
-  right: number | null | undefined,
-  order: Exclude<SortOrder, null>
-) => compareNullable(left, right, order, (a, b) => a - b)
-
-const compareFactRows = (
-  left: StockCapabilityFactVO,
-  right: StockCapabilityFactVO,
-  sort: DetailSort
-) => {
-  if (!sort.order) return 0
-  if (sort.prop === 'currentDailyChangePercent') {
-    return compareNumber(displayDailyChange(left), displayDailyChange(right), sort.order)
-  }
-  if (sort.prop === 'groupNames') {
-    return compareText(left.groupNames.join('、'), right.groupNames.join('、'), sort.order)
-  }
-  const textProps = new Set([
-    'name',
-    'symbol',
-    'trackingStartDate',
-    'trackingEndDate',
-    'cumulativeResult'
-  ])
-  if (textProps.has(sort.prop)) {
-    const leftValue = Reflect.get(left, sort.prop)
-    const rightValue = Reflect.get(right, sort.prop)
-    return compareText(
-      typeof leftValue === 'string' ? leftValue : null,
-      typeof rightValue === 'string' ? rightValue : null,
-      sort.order
-    )
-  }
-  const numberProps = new Set([
-    'currentDailyChangePercent',
-    'tracking5ChangePercent',
-    'tracking10ChangePercent',
-    'cumulativeChangePercent',
-    'previousCumulativeChangePercent',
-    'validTradingDays'
-  ])
-  if (numberProps.has(sort.prop)) {
-    const leftValue = Reflect.get(left, sort.prop)
-    const rightValue = Reflect.get(right, sort.prop)
-    return compareNumber(
-      typeof leftValue === 'number' ? leftValue : null,
-      typeof rightValue === 'number' ? rightValue : null,
-      sort.order
-    )
-  }
-  return 0
-}
-
-const formatPercent = (value?: number | null) =>
-  value === undefined || value === null ? '--' : `${value.toFixed(2)}%`
-
-const displayDailyChange = (fact: StockCapabilityFactVO) =>
-  fact.currentDailyChangePercent ?? fact.latestDailyChangePercent
-
-const formatPoints = (value?: number | null) =>
-  value === undefined || value === null
-    ? '--'
-    : `${value > 0 ? '+' : ''}${value.toFixed(2)} 个百分点`
-
-const changeClass = (value?: number | null) => {
-  if (value === undefined || value === null || value === 0) return 'price-flat'
-  return value > 0 ? 'price-up' : 'price-down'
-}
-
-const resultLabel = (result: StockStatisticsResult) =>
-  result === 'WIN' ? '上涨' : result === 'LOSS' ? '下跌' : '平盘'
-
-const resultTagType = (result: StockStatisticsResult) =>
-  result === 'WIN' ? 'danger' : result === 'LOSS' ? 'success' : 'info'
-
-const reliabilityLabel = (level: StockReliabilityLevel) => {
-  const labels: Record<StockReliabilityLevel, string> = {
-    NONE: '暂无有效样本',
-    LOW: '低可靠性',
-    MEDIUM: '中可靠性',
-    HIGH: '高可靠性'
-  }
-  return labels[level]
-}
-
-const reliabilityTagType = (level: StockReliabilityLevel) => {
-  if (level === 'HIGH') return 'success'
-  if (level === 'MEDIUM') return 'warning'
-  return 'info'
 }
 
 watch(
