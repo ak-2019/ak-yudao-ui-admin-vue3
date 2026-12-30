@@ -445,7 +445,7 @@
           @refresh="loadFundamental"
         />
         <el-empty v-if="!fundamentalResult?.data" :description="resultMessage(fundamentalResult)" />
-        <el-tabs v-else v-model="fundamentalSubTab" class="fundamental-tabs">
+        <el-tabs v-else v-model="fundamentalSubTab" class="fundamental-tabs" @tab-change="handleFundamentalTabChange">
           <el-tab-pane label="概览" name="overview">
             <el-descriptions :column="3" border class="detail-descriptions">
               <el-descriptions-item label="总市值">
@@ -581,6 +581,86 @@
               </el-table-column>
             </el-table>
           </el-tab-pane>
+          <el-tab-pane label="行业对比" name="peer">
+            <div class="valuation-toolbar">
+              <span class="valuation-hint">同行业样本来自我的跟踪股票池，PE 分位为横向对比</span>
+              <el-button size="small" :loading="valuationLoading" @click="loadValuation">刷新对比</el-button>
+            </div>
+            <el-alert
+              v-if="valuation?.message"
+              type="info"
+              :closable="false"
+              show-icon
+              :title="valuation.message"
+            />
+            <template v-else-if="valuation">
+              <div class="valuation-metrics">
+                <div class="valuation-metric">
+                  <span>所属行业</span>
+                  <strong>{{ valuation.industry || '未分类' }}</strong>
+                </div>
+                <div class="valuation-metric">
+                  <span>PE(TTM)</span>
+                  <strong>{{ formatNullable(valuation.stock?.peTtm) }}</strong>
+                  <small>{{ valuation.valuationLabel || '--' }}</small>
+                </div>
+                <div class="valuation-metric">
+                  <span>行业 PE 中位数</span>
+                  <strong>{{ formatNullable(valuation.industryPeMedian) }}</strong>
+                  <small>有效样本 {{ valuation.validPeCount }} 只</small>
+                </div>
+                <div class="valuation-metric">
+                  <span>行业 PE 分位</span>
+                  <strong>{{ formatPercent(valuation.pePercentile) }}</strong>
+                  <small>对比 {{ valuation.peerCount }} 只同行</small>
+                </div>
+              </div>
+              <ul v-if="valuation.tips?.length" class="valuation-tips">
+                <li v-for="(tip, index) in valuation.tips" :key="index">{{ tip }}</li>
+              </ul>
+              <h4 class="valuation-title">同行业对比</h4>
+              <el-table :data="valuation.peers" border size="small" max-height="240" empty-text="暂无同行业跟踪股票">
+                <el-table-column label="股票" min-width="130" fixed>
+                  <template #default="{ row }">
+                    <strong>{{ row.name || '--' }}</strong>
+                    <el-tag v-if="row.self" size="small" type="primary" effect="plain" class="valuation-self">本股</el-tag>
+                    <span class="valuation-code">{{ row.code || '--' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="PE(TTM)" width="90" align="right">
+                  <template #default="{ row }">
+                    {{ row.lossMaking ? '亏损' : formatNullable(row.peTtm) }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="总市值" width="110" align="right">
+                  <template #default="{ row }">{{ formatLargeAmount(row.totalMarketValue) }}</template>
+                </el-table-column>
+                <el-table-column label="营收同比" width="96" align="right">
+                  <template #default="{ row }">{{ formatPercent(row.revenueYearOnYear) }}</template>
+                </el-table-column>
+                <el-table-column label="净利同比" width="96" align="right">
+                  <template #default="{ row }">{{ formatPercent(row.netProfitYearOnYear) }}</template>
+                </el-table-column>
+              </el-table>
+              <h4 class="valuation-title">财务指标趋势</h4>
+              <el-table :data="valuation.trend" border size="small" max-height="240" empty-text="暂无业绩趋势">
+                <el-table-column prop="reportPeriod" label="报告期" width="110" />
+                <el-table-column label="营业收入" width="120" align="right">
+                  <template #default="{ row }">{{ formatLargeAmount(row.revenue) }}</template>
+                </el-table-column>
+                <el-table-column label="营收同比" width="96" align="right">
+                  <template #default="{ row }">{{ formatPercent(row.revenueYearOnYear) }}</template>
+                </el-table-column>
+                <el-table-column label="净利润" width="120" align="right">
+                  <template #default="{ row }">{{ formatLargeAmount(row.netProfit) }}</template>
+                </el-table-column>
+                <el-table-column label="净利同比" width="96" align="right">
+                  <template #default="{ row }">{{ formatPercent(row.netProfitYearOnYear) }}</template>
+                </el-table-column>
+              </el-table>
+            </template>
+            <el-empty v-else-if="!valuationLoading" description="切换到本页签后自动加载同行业对比" :image-size="60" />
+          </el-tab-pane>
         </el-tabs>
       </el-tab-pane>
     </el-tabs>
@@ -618,7 +698,9 @@ import {
   StockInformationType,
   StockQuoteVO,
   StockTradingStatus,
-  StockTrackVO
+  StockTrackVO,
+  ValuationStockApi,
+  StockValuationComparisonVO
 } from '@/api/finance/stock'
 import { defineAsyncComponent } from 'vue'
 import DailyPriceForm from './DailyPriceForm.vue'
@@ -712,6 +794,8 @@ let reportSyncVersion = 0
 const fundamentalLoading = ref(false)
 const fundamentalResult = ref<MarketDataResult<StockFundamentalVO>>()
 const fundamentalSubTab = ref('overview')
+const valuationLoading = ref(false)
+const valuation = ref<StockValuationComparisonVO>()
 
 const informationOptions = [
   { label: '新闻', value: 'NEWS' },
@@ -1064,11 +1148,29 @@ const loadFundamental = async () => {
   }
 }
 
+const loadValuation = async () => {
+  if (!track.value) return
+  valuationLoading.value = true
+  try {
+    valuation.value = await ValuationStockApi.compare(track.value.id)
+  } catch {
+    valuation.value = undefined
+  } finally {
+    valuationLoading.value = false
+  }
+}
+
+const handleFundamentalTabChange = (tab: string | number) => {
+  if (tab === 'peer') void loadValuation()
+}
+
 const open = (value: StockTrackVO) => {
   informationRequestVersion++
   reportRequestVersion++
   reportSyncVersion++
   track.value = value
+  valuation.value = undefined
+  valuationLoading.value = false
   trackingPeriodForm.trackingStartDate = value.trackingStartDate || undefined
   trackingPeriodForm.trackingEndDate = value.trackingEndDate || undefined
   activeTab.value = 'manual'
@@ -1135,6 +1237,82 @@ defineExpose({ open, loadDailyPrices, refreshDailyData })
 </script>
 
 <style scoped>
+.valuation-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.valuation-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.valuation-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.valuation-metric {
+  padding: 8px 10px;
+  background: var(--el-fill-color-light);
+  border-radius: 8px;
+}
+
+.valuation-metric span {
+  display: block;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.valuation-metric strong {
+  display: block;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.valuation-metric small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.valuation-tips {
+  padding-left: 18px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--el-text-color-regular);
+}
+
+.valuation-title {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.valuation-self {
+  margin-left: 4px;
+}
+
+.valuation-code {
+  display: block;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+@media (max-width: 720px) {
+  .valuation-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .drawer-title,
 .section-heading,
 .row-actions {
