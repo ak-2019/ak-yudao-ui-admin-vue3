@@ -46,6 +46,10 @@
           <Icon icon="ep:trend-charts" class="mr-5px" />
           资产历史
         </el-button>
+        <el-button @click="emit('open-cost')">
+          <Icon icon="ep:money" class="mr-5px" />
+          成本精算
+        </el-button>
       </div>
       <el-button :loading="quoteLoading" @click="emit('refresh-quotes')">
         <Icon icon="ep:trend-charts" class="mr-5px" />
@@ -75,6 +79,7 @@
             <el-dropdown-item command="history" :disabled="snapshotLoading">
               资产历史
             </el-dropdown-item>
+            <el-dropdown-item command="cost">成本精算</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
@@ -175,6 +180,7 @@ const emit = defineEmits<{
   (e: 'refresh-quotes'): void
   (e: 'save-snapshot'): void
   (e: 'open-history'): void
+  (e: 'open-cost'): void
   (e: 'refresh'): void
   (e: 'edit-asset'): void
 }>()
@@ -188,6 +194,7 @@ const handleMoreCommand = (command: string) => {
   if (command === 'export') handleExportBackup()
   else if (command === 'snapshot') emit('save-snapshot')
   else if (command === 'history') emit('open-history')
+  else if (command === 'cost') emit('open-cost')
 }
 
 const handleExportBackup = async () => {

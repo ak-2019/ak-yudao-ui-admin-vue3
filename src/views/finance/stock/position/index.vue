@@ -13,6 +13,7 @@
       @refresh-quotes="refreshQuotes"
       @save-snapshot="saveCurrentAssetSnapshot"
       @open-history="openAssetSnapshotHistory"
+      @open-cost="costDrawerRef?.open()"
       @refresh="refreshAll"
       @edit-asset="openAssetForm"
     />
@@ -919,6 +920,7 @@
 
   <StockPortfolioImportDialog ref="importDialogRef" @success="handleImportSuccess" />
   <StockDetailDrawer ref="detailRef" @changed="refreshAll" />
+  <StockCostDrawer ref="costDrawerRef" />
   <StockTradePlanDialog ref="tradePlanDialogRef" />
   </div>
 </template>
@@ -956,6 +958,7 @@ import { readOfflineSnapshot, saveOfflineSnapshot } from '../composables/useOffl
 import StockAssetSnapshotDialog from './components/StockAssetSnapshotDialog.vue'
 import StockPortfolioImportDialog from './components/StockPortfolioImportDialog.vue'
 import StockPortfolioOverview from './components/StockPortfolioOverview.vue'
+import StockCostDrawer from './components/StockCostDrawer.vue'
 import { useStockWorkspaceCache } from '../composables/useStockWorkspaceCache'
 import {
   buildClosedSummary,
@@ -1041,6 +1044,7 @@ const formMode = ref<'create' | 'edit'>('create')
 const formRef = ref<FormInstance>()
 const assetFormRef = ref<FormInstance>()
 const detailRef = ref<InstanceType<typeof StockDetailDrawer>>()
+const costDrawerRef = ref<InstanceType<typeof StockCostDrawer>>()
 const tradePlanDialogRef = ref<InstanceType<typeof StockTradePlanDialog>>()
 const importDialogRef = ref<InstanceType<typeof StockPortfolioImportDialog>>()
 const positionSort = reactive<{ prop: string; order: SortOrder }>({ prop: '', order: null })
