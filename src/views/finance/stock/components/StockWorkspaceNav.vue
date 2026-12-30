@@ -66,6 +66,7 @@ type WorkspaceKey =
   | 'dataQuality'
   | 'investmentAccount'
   | 'behavior'
+  | 'investPlan'
 
 interface WorkspaceItem {
   key: WorkspaceKey
@@ -136,6 +137,14 @@ const items: WorkspaceItem[] = [
     path: '/finance/stock-behavior',
     description: '诊断追涨杀跌、处置效应与交易频率，输出行为评分与改进建议',
     match: ['/finance/stock-behavior']
+  },
+  {
+    key: 'investPlan',
+    label: '定投计划',
+    icon: 'ep:alarm-clock',
+    path: '/finance/stock-invest-plans',
+    description: '管理定期定额定投与分批建仓计划，到期提醒并记录执行进度',
+    match: ['/finance/stock-invest-plans']
   },
   {
     key: 'ai',
