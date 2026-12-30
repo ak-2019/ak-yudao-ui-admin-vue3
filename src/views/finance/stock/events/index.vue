@@ -16,6 +16,9 @@
         <el-button :loading="loading" @click="load">
           <Icon icon="ep:refresh" class="mr-5px" />刷新
         </el-button>
+        <el-button v-hasPermi="['finance:stock-event:update']" @click="openImport">
+          <Icon icon="ep:upload" class="mr-5px" />导入事件
+        </el-button>
         <el-button v-hasPermi="['finance:stock-event:update']" type="primary" @click="openCreate">
           <Icon icon="ep:plus" class="mr-5px" />新增事件
         </el-button>
@@ -147,6 +150,16 @@
       append-to-body
     >
       <el-form label-position="top">
+        <el-form-item label="跟踪股票（可选，选择后自动带入代码与名称）">
+          <el-select v-model="selectedTrackId" filterable clearable placeholder="选择跟踪股票" class="!w-full" @change="applyTrack">
+            <el-option
+              v-for="track in tracks"
+              :key="track.id"
+              :label="`${track.name || '--'}（${track.code || '--'}）`"
+              :value="track.id"
+            />
+          </el-select>
+        </el-form-item>
         <div class="form-grid">
           <el-form-item label="事件类型" required>
             <el-select v-model="form.eventType" class="!w-full">
@@ -180,15 +193,81 @@
         <el-button type="primary" :loading="submitting" @click="submit">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="importVisible"
+      title="批量导入事件"
+      width="min(620px, calc(100vw - 24px))"
+      append-to-body
+    >
+      <div class="import-body">
+        <div class="import-tip">
+          支持 CSV 文件，表头顺序：日期、代码、名称、类型、标题、提前提醒天数、备注。
+          类型可填 财报/分红/解禁/股东大会 或 EARNINGS/DIVIDEND/UNLOCK/MEETING。
+        </div>
+        <div class="import-actions">
+          <el-button size="small" link type="primary" @click="downloadImportTemplate">
+            <Icon icon="ep:download" class="mr-4px" />下载 CSV 模板
+          </el-button>
+          <input
+            ref="importInputRef"
+            type="file"
+            accept=".csv,text/csv"
+            class="import-file-input"
+            @change="handleImportFile"
+          />
+          <el-button size="small" @click="importInputRef?.click()">
+            <Icon icon="ep:upload" class="mr-4px" />选择 CSV 文件
+          </el-button>
+          <span v-if="importFileName" class="muted-text">{{ importFileName }}</span>
+        </div>
+        <el-alert
+          v-if="importParseErrors.length"
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="`解析提示：${importParseErrors.slice(0, 3).join('；')}${importParseErrors.length > 3 ? ' 等' : ''}`"
+        />
+        <div v-if="importRows.length" class="import-preview">
+          已解析 <strong>{{ importRows.length }}</strong> 条事件，确认后点击“开始导入”
+        </div>
+        <el-alert
+          v-if="importResult"
+          :type="importResult.errors.length ? 'warning' : 'success'"
+          :closable="false"
+          show-icon
+          :title="`导入完成：共 ${importResult.total} 条，成功 ${importResult.imported} 条，跳过 ${importResult.skipped} 条`"
+        />
+        <ul v-if="importResult?.errors?.length" class="import-errors">
+          <li v-for="(err, index) in importResult.errors" :key="index">{{ err }}</li>
+        </ul>
+      </div>
+      <template #footer>
+        <el-button @click="importVisible = false">关闭</el-button>
+        <el-button
+          type="primary"
+          :loading="importing"
+          :disabled="!importRows.length"
+          @click="submitImport"
+        >
+          开始导入
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
+import download from '@/utils/download'
 import {
   EventStockApi,
+  WorkspaceStockApi,
+  type StockEventImportRespVO,
+  type StockEventSaveVO,
   type StockEventType,
-  type StockEventVO
+  type StockEventVO,
+  type StockTrackVO
 } from '@/api/finance/stock'
 import StockPageHeader from '../components/StockPageHeader.vue'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
@@ -201,6 +280,8 @@ const canManage = checkPermi(['finance:stock-event:update'])
 const loading = ref(false)
 const submitting = ref(false)
 const events = ref<StockEventVO[]>([])
+const tracks = ref<StockTrackVO[]>([])
+const selectedTrackId = ref<number | undefined>()
 const filterType = ref<StockEventType | ''>('')
 const keyword = ref('')
 const onlyFuture = ref(true)
@@ -276,10 +357,15 @@ const load = async () => {
   loading.value = true
   try {
     const today = dayjs()
-    events.value = await EventStockApi.getEventList({
-      beginDate: today.subtract(180, 'day').format('YYYY-MM-DD'),
-      endDate: today.add(365, 'day').format('YYYY-MM-DD')
-    })
+    const [eventList, trackList] = await Promise.all([
+      EventStockApi.getEventList({
+        beginDate: today.subtract(180, 'day').format('YYYY-MM-DD'),
+        endDate: today.add(365, 'day').format('YYYY-MM-DD')
+      }),
+      WorkspaceStockApi.getTrackList().catch(() => [] as StockTrackVO[])
+    ])
+    events.value = eventList
+    tracks.value = trackList
   } catch {
     // 请求错误由 Axios 全局拦截器提示
   } finally {
@@ -287,7 +373,18 @@ const load = async () => {
   }
 }
 
+const applyTrack = (trackId?: number) => {
+  const track = tracks.value.find((item) => item.id === trackId)
+  if (!track) return
+  form.code = track.code || ''
+  form.name = track.name || ''
+  if (!form.title) {
+    form.title = `${track.name || track.code || ''}${typeLabel(form.eventType)}`
+  }
+}
+
 const openCreate = () => {
+  selectedTrackId.value = undefined
   Object.assign(form, {
     id: undefined,
     eventType: 'EARNINGS',
@@ -302,6 +399,7 @@ const openCreate = () => {
 }
 
 const openEdit = (row: StockEventVO) => {
+  selectedTrackId.value = tracks.value.find((item) => item.stockId === row.stockId)?.id
   Object.assign(form, {
     id: row.id,
     eventType: row.eventType,
@@ -365,6 +463,144 @@ const handleDelete = async (row: StockEventVO) => {
     await load()
   } catch {
     // 请求错误由 Axios 全局拦截器提示
+  }
+}
+
+const importVisible = ref(false)
+const importing = ref(false)
+const importInputRef = ref<HTMLInputElement>()
+const importFileName = ref('')
+const importRows = ref<StockEventSaveVO[]>([])
+const importParseErrors = ref<string[]>([])
+const importResult = ref<StockEventImportRespVO>()
+
+const importTypeMap: Record<string, StockEventType> = {
+  EARNINGS: 'EARNINGS',
+  DIVIDEND: 'DIVIDEND',
+  UNLOCK: 'UNLOCK',
+  MEETING: 'MEETING',
+  财报: 'EARNINGS',
+  财报披露: 'EARNINGS',
+  分红: 'DIVIDEND',
+  分红除权: 'DIVIDEND',
+  解禁: 'UNLOCK',
+  限售解禁: 'UNLOCK',
+  股东大会: 'MEETING'
+}
+
+const openImport = () => {
+  importVisible.value = true
+  importing.value = false
+  importFileName.value = ''
+  importRows.value = []
+  importParseErrors.value = []
+  importResult.value = undefined
+  if (importInputRef.value) importInputRef.value.value = ''
+}
+
+const downloadImportTemplate = () => {
+  const header = '日期,代码,名称,类型,标题,提前提醒天数,备注'
+  const rows = [
+    '2026-04-28,600519,贵州茅台,财报,2026 年一季报披露,3,盘后披露',
+    '2026-06-20,600519,贵州茅台,分红,年度分红除权,5,每 10 股派 25 元'
+  ]
+  const content = `\uFEFF${[header, ...rows].join('\r\n')}\r\n`
+  download.file(
+    new Blob([content], { type: 'text/csv;charset=utf-8' }),
+    '事件日历导入模板.csv',
+    'text/csv;charset=utf-8'
+  )
+}
+
+const parseCsvLine = (line: string): string[] => {
+  const result: string[] = []
+  let current = ''
+  let inQuotes = false
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i]
+    if (char === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"'
+        i++
+      } else {
+        inQuotes = !inQuotes
+      }
+    } else if (char === ',' && !inQuotes) {
+      result.push(current)
+      current = ''
+    } else {
+      current += char
+    }
+  }
+  result.push(current)
+  return result.map((item) => item.trim())
+}
+
+const normalizeImportDate = (value: string) => {
+  const text = value.trim().replace(/[./年月]/g, '-').replace(/日/g, '')
+  const match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  if (!match) return null
+  return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`
+}
+
+const handleImportFile = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  importFileName.value = file.name
+  importRows.value = []
+  importParseErrors.value = []
+  importResult.value = undefined
+  try {
+    const text = (await file.text()).replace(/^\uFEFF/, '')
+    const lines = text.split(/\r?\n/).filter((line) => line.trim())
+    const rows: StockEventSaveVO[] = []
+    const errors: string[] = []
+    lines.forEach((line, index) => {
+      if (index === 0 && line.includes('日期')) return
+      const cells = parseCsvLine(line)
+      if (cells.every((cell) => !cell)) return
+      const date = normalizeImportDate(cells[0] || '')
+      const type = importTypeMap[(cells[3] || '').toUpperCase()] || importTypeMap[cells[3] || '']
+      const title = cells[4] || ''
+      if (!date || !type || !title) {
+        errors.push(`第 ${index + 1} 行缺少有效日期/类型/标题`)
+        return
+      }
+      const remindDays = cells[5] ? Number(cells[5]) : 3
+      rows.push({
+        eventDate: date,
+        code: cells[1] || undefined,
+        name: cells[2] || undefined,
+        eventType: type,
+        title,
+        remindDays: Number.isFinite(remindDays) ? remindDays : 3,
+        note: cells[6] || undefined
+      })
+    })
+    importRows.value = rows
+    importParseErrors.value = errors
+    if (!rows.length) {
+      message.warning('未解析到有效事件，请检查 CSV 格式')
+    }
+  } catch {
+    message.error('无法读取 CSV 文件')
+  } finally {
+    input.value = ''
+  }
+}
+
+const submitImport = async () => {
+  if (!importRows.value.length || importing.value) return
+  importing.value = true
+  try {
+    importResult.value = await EventStockApi.batchImportEvents(importRows.value)
+    message.success(`导入完成，成功 ${importResult.value.imported} 条`)
+    await load()
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    importing.value = false
   }
 }
 
@@ -510,6 +746,42 @@ onMounted(load)
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 14px;
+}
+
+.import-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.import-tip {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--el-text-color-secondary);
+}
+
+.import-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.import-file-input {
+  display: none;
+}
+
+.import-preview {
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.import-errors {
+  padding-left: 18px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--el-color-danger);
 }
 
 .reminded-tag {

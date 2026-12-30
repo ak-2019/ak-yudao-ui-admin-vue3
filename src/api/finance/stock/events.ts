@@ -37,6 +37,13 @@ export interface StockEventListParams {
   keyword?: string
 }
 
+export interface StockEventImportRespVO {
+  total: number
+  imported: number
+  skipped: number
+  errors: string[]
+}
+
 export const EventStockApi = {
   getEventList: (params?: StockEventListParams) =>
     request.get<StockEventVO[]>({ url: '/finance/stock-event/list', params }),
@@ -48,5 +55,8 @@ export const EventStockApi = {
     request.put<boolean>({ url: '/finance/stock-event/update', data }),
 
   deleteEvent: (id: number) =>
-    request.delete<boolean>({ url: '/finance/stock-event/delete', params: { id } })
+    request.delete<boolean>({ url: '/finance/stock-event/delete', params: { id } }),
+
+  batchImportEvents: (events: StockEventSaveVO[]) =>
+    request.post<StockEventImportRespVO>({ url: '/finance/stock-event/batch-import', data: events })
 }
