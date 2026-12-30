@@ -624,7 +624,15 @@ const backupEntityLabels: Record<string, string> = {
   investmentAccountValues: '账户资产记录',
   rebalanceTargets: '再平衡目标',
   rebalanceIndustries: '行业目标',
-  events: '事件日历'
+  events: '事件日历',
+  tracks: '跟踪股票',
+  groups: '股票分组',
+  tags: '股票标签',
+  trackGroups: '分组关联',
+  trackTags: '标签关联',
+  briefings: '复盘简报',
+  assetSnapshots: '资产快照',
+  investPlans: '定投计划'
 }
 const backupEntityLabel = (key: string) => backupEntityLabels[key] || key
 

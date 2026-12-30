@@ -1148,15 +1148,25 @@ const loadFundamental = async () => {
   }
 }
 
+const valuationRequestVersion = ref(0)
+
 const loadValuation = async () => {
   if (!track.value) return
+  const version = ++valuationRequestVersion.value
   valuationLoading.value = true
   try {
-    valuation.value = await ValuationStockApi.compare(track.value.id)
+    const result = await ValuationStockApi.compare(track.value.id)
+    if (version === valuationRequestVersion.value) {
+      valuation.value = result
+    }
   } catch {
-    valuation.value = undefined
+    if (version === valuationRequestVersion.value) {
+      valuation.value = undefined
+    }
   } finally {
-    valuationLoading.value = false
+    if (version === valuationRequestVersion.value) {
+      valuationLoading.value = false
+    }
   }
 }
 
@@ -1171,6 +1181,7 @@ const open = (value: StockTrackVO) => {
   track.value = value
   valuation.value = undefined
   valuationLoading.value = false
+  valuationRequestVersion.value++
   trackingPeriodForm.trackingStartDate = value.trackingStartDate || undefined
   trackingPeriodForm.trackingEndDate = value.trackingEndDate || undefined
   activeTab.value = 'manual'
