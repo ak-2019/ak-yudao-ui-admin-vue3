@@ -346,6 +346,7 @@ const weekCount = computed(
 const formVisible = ref(false)
 const form = reactive({
   id: undefined as number | undefined,
+  stockId: undefined as number | undefined,
   eventType: 'EARNINGS' as StockEventType,
   title: '',
   eventDate: '',
@@ -377,7 +378,11 @@ const load = async () => {
 
 const applyTrack = (trackId?: number) => {
   const track = tracks.value.find((item) => item.id === trackId)
-  if (!track) return
+  if (!track) {
+    form.stockId = undefined
+    return
+  }
+  form.stockId = track.stockId
   form.code = track.code || ''
   form.name = track.name || ''
   if (!form.title) {
@@ -389,6 +394,7 @@ const openCreate = () => {
   selectedTrackId.value = undefined
   Object.assign(form, {
     id: undefined,
+    stockId: undefined,
     eventType: 'EARNINGS',
     title: '',
     eventDate: dayjs().format('YYYY-MM-DD'),
@@ -404,6 +410,7 @@ const openEdit = (row: StockEventVO) => {
   selectedTrackId.value = tracks.value.find((item) => item.stockId === row.stockId)?.id
   Object.assign(form, {
     id: row.id,
+    stockId: row.stockId ?? undefined,
     eventType: row.eventType,
     title: row.title,
     eventDate: row.eventDate,
@@ -429,6 +436,7 @@ const submit = async () => {
   try {
     const payload = {
       id: form.id,
+      stockId: form.stockId ?? null,
       eventType: form.eventType,
       title: form.title.trim(),
       eventDate: form.eventDate,
