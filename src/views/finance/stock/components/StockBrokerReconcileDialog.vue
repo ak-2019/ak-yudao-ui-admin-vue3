@@ -26,6 +26,12 @@
           <div class="upload-tip">
             需包含表头：成交日期、证券代码、买卖方向、成交数量；可选成交价格、成交金额、手续费、证券名称
           </div>
+          <div class="upload-tip upload-tip-actions">
+            <el-button link type="primary" @click="downloadTemplate">
+              <Icon icon="ep:download" class="mr-4px" />下载 CSV 模板
+            </el-button>
+            <span>支持表头别名与多种日期格式，买卖方向可填 买入/卖出 或 BUY/SELL</span>
+          </div>
         </template>
       </el-upload>
       <div v-if="loading" class="reconcile-progress" role="status">
@@ -105,6 +111,7 @@
 
 <script setup lang="ts">
 import type { UploadInstance, UploadUserFile } from 'element-plus'
+import download from '@/utils/download'
 import { StockTradeRecordApi, type StockTradeReconcileVO } from '@/api/finance/stock/trade-record'
 import {
   formatNumber,
@@ -165,6 +172,21 @@ const reset = () => {
 
 const handleExceed = () => message.warning('每次只能选择一个 CSV 文件')
 
+const downloadTemplate = () => {
+  const header = '成交日期,证券代码,证券名称,买卖方向,成交数量,成交价格,成交金额,手续费'
+  const rows = [
+    '2026-01-05,600519,贵州茅台,买入,100,1500.00,150000.00,45.00',
+    '2026-01-08,600519,贵州茅台,卖出,100,1560.00,156000.00,46.80'
+  ]
+  // 带 BOM 方便 Excel 直接打开中文表头
+  const content = `\uFEFF${[header, ...rows].join('\r\n')}\r\n`
+  download.file(
+    new Blob([content], { type: 'text/csv;charset=utf-8' }),
+    '券商账单对账模板.csv',
+    'text/csv;charset=utf-8'
+  )
+}
+
 const submit = async () => {
   if (loading.value) return
   const rawFile = fileList.value[0]?.raw
@@ -208,6 +230,16 @@ defineExpose({ open })
 .upload-tip {
   color: var(--el-text-color-secondary);
   text-align: center;
+}
+
+.upload-tip-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  gap: 8px;
+  font-size: 12px;
 }
 
 .reconcile-progress {

@@ -59,10 +59,18 @@
       <div class="risk-grid">
         <el-card shadow="never">
           <template #header>持仓集中度 Top {{ overview.positionRisks.length }}</template>
-          <el-table :data="overview.positionRisks" size="small" stripe empty-text="暂无持仓">
+          <el-table :data="overview.positionRisks" size="small" stripe class="desktop-table" empty-text="暂无持仓">
             <el-table-column label="股票" min-width="130">
               <template #default="{ row }">
-                <strong>{{ row.name || '--' }}</strong>
+                <el-link
+                  v-if="row.code"
+                  type="primary"
+                  :underline="false"
+                  @click="goPosition(row.code)"
+                >
+                  <strong>{{ row.name || row.code }}</strong>
+                </el-link>
+                <strong v-else>{{ row.name || '--' }}</strong>
                 <span class="muted-text">{{ row.code || '--' }}</span>
               </template>
             </el-table-column>
@@ -76,11 +84,33 @@
               <template #default="{ row }">{{ formatPercent(row.profitRate, true) }}</template>
             </el-table-column>
           </el-table>
+          <div class="mobile-card-list">
+            <div v-for="row in overview.positionRisks" :key="row.code || row.name || ''" class="risk-card">
+              <div class="risk-card__head">
+                <el-link
+                  v-if="row.code"
+                  type="primary"
+                  :underline="false"
+                  @click="goPosition(row.code)"
+                >
+                  <strong>{{ row.name || row.code }}</strong>
+                </el-link>
+                <strong v-else>{{ row.name || '--' }}</strong>
+                <span class="muted-text">{{ row.code || '--' }}</span>
+                <span class="risk-card__ratio">{{ formatPercent(row.ratio) }}</span>
+              </div>
+              <div class="risk-card__grid">
+                <div><span>市值</span><strong>{{ formatAmount(row.holdingAmount) }}</strong></div>
+                <div><span>盈亏率</span><strong>{{ formatPercent(row.profitRate, true) }}</strong></div>
+              </div>
+            </div>
+            <el-empty v-if="!overview.positionRisks.length" description="暂无持仓" :image-size="60" />
+          </div>
         </el-card>
 
         <el-card shadow="never">
           <template #header>行业暴露</template>
-          <el-table :data="overview.industryRisks" size="small" stripe empty-text="暂无行业数据">
+          <el-table :data="overview.industryRisks" size="small" stripe class="desktop-table" empty-text="暂无行业数据">
             <el-table-column prop="industry" label="行业" min-width="130" />
             <el-table-column prop="stockCount" label="数量" width="80" align="right" />
             <el-table-column label="持仓市值" width="120" align="right">
@@ -90,6 +120,19 @@
               <template #default="{ row }">{{ formatPercent(row.ratio) }}</template>
             </el-table-column>
           </el-table>
+          <div class="mobile-card-list">
+            <div v-for="row in overview.industryRisks" :key="row.industry" class="risk-card">
+              <div class="risk-card__head">
+                <strong>{{ row.industry || '未分类' }}</strong>
+                <span class="risk-card__ratio">{{ formatPercent(row.ratio) }}</span>
+              </div>
+              <div class="risk-card__grid">
+                <div><span>数量</span><strong>{{ row.stockCount }}</strong></div>
+                <div><span>持仓市值</span><strong>{{ formatAmount(row.holdingAmount) }}</strong></div>
+              </div>
+            </div>
+            <el-empty v-if="!overview.industryRisks.length" description="暂无行业数据" :image-size="60" />
+          </div>
         </el-card>
       </div>
 
@@ -117,6 +160,12 @@ defineOptions({ name: 'FinanceStockRisk' })
 
 const loading = ref(false)
 const overview = ref<StockRiskOverviewVO>()
+const router = useRouter()
+
+const goPosition = (code?: string) => {
+  if (!code) return
+  router.push({ path: '/finance/stock-position', query: { code } })
+}
 
 const formatTime = (value?: string | number | null) => formatDateTime(value)
 const formatAmount = (value?: number | null) => formatNumber(value, { digits: 2, minDigits: 2 })
@@ -225,7 +274,62 @@ onMounted(load)
   }
 }
 
+.mobile-card-list {
+  display: none;
+}
+
+.risk-card {
+  padding: 10px 12px;
+  background: var(--finance-surface-muted, var(--el-fill-color-light));
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+}
+
+.risk-card + .risk-card {
+  margin-top: 8px;
+}
+
+.risk-card__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.risk-card__ratio {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.risk-card__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.risk-card__grid span {
+  display: block;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.risk-card__grid strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 720px) {
+  .desktop-table {
+    display: none;
+  }
+
+  .mobile-card-list {
+    display: block;
+  }
+
   .risk-grid {
     grid-template-columns: 1fr;
   }

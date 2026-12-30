@@ -81,6 +81,14 @@
             记录资产
           </el-button>
           <el-button size="small" @click="openHistory(item)">资产记录</el-button>
+          <el-button
+            size="small"
+            :loading="importingId === item.id"
+            v-hasPermi="['finance:stock-investment-account:create']"
+            @click="handleImportSnapshot(item)"
+          >
+            导入持仓快照
+          </el-button>
           <el-button size="small" v-hasPermi="['finance:stock-investment-account:create']" @click="openEdit(item)">编辑</el-button>
           <el-button
             v-if="!item.defaultFlag"
@@ -190,6 +198,7 @@ defineOptions({ name: 'FinanceStockInvestmentAccount' })
 const message = useMessage()
 const loading = ref(false)
 const submitting = ref(false)
+const importingId = ref<number | null>(null)
 const accounts = ref<StockInvestmentAccountVO[]>([])
 
 const formVisible = ref(false)
@@ -337,6 +346,24 @@ const submitValue = async () => {
     // 请求错误由 Axios 全局拦截器提示
   } finally {
     submitting.value = false
+  }
+}
+
+const handleImportSnapshot = async (item: StockInvestmentAccountVO) => {
+  if (importingId.value != null) return
+  importingId.value = item.id
+  try {
+    const count = await InvestmentAccountStockApi.importFromSnapshot(item.id)
+    if (count > 0) {
+      message.success(`已从持仓资产快照导入 ${count} 条资产记录`)
+    } else {
+      message.info('暂无持仓资产快照可导入')
+    }
+    await load()
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    importingId.value = null
   }
 }
 

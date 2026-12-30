@@ -1,6 +1,6 @@
 <template>
   <div class="stock-workspace-nav" aria-label="投资分析工作台导航">
-    <nav class="stock-workspace-nav__items">
+    <nav ref="navRef" class="stock-workspace-nav__items">
       <button
         v-for="item in visibleItems"
         :key="item.key"
@@ -46,7 +46,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessageStockApi } from '@/api/finance/stock'
 import { useOnlineStatus, usePwaInstall } from '../composables/useOfflineSnapshot'
@@ -187,6 +187,7 @@ const handleMessageRead = () => {
 
 onMounted(() => {
   refreshUnreadCount()
+  scrollActiveIntoView()
   window.addEventListener('stock-message-read', handleMessageRead)
 })
 
@@ -206,8 +207,31 @@ const activeKey = computed<WorkspaceKey>(() => {
   return matched?.key ?? 'selection'
 })
 
-const activeItem = computed(() => items.find((item) => item.key === activeKey.value) ?? items[0])
-const visibleItems = computed(() => items)
+const activeItem = computed(() => visibleItems.value.find((item) => item.key === activeKey.value) ?? items[0])
+
+// 只展示当前用户已获得菜单路由的入口；路由尚未加载（列表为空）时不过滤，避免导航整体消失
+const visibleItems = computed(() => {
+  const registeredPaths = new Set(router.getRoutes().map((item) => item.path))
+  if (!registeredPaths.size) return items
+  const accessible = items.filter((item) => registeredPaths.has(item.path))
+  return accessible.length ? accessible : items
+})
+
+const navRef = ref<HTMLElement>()
+
+// 窄屏导航横向滚动时，把当前激活项滚动到可视区域中间
+const scrollActiveIntoView = () => {
+  nextTick(() => {
+    const container = navRef.value
+    if (!container) return
+    const activeEl = container.querySelector<HTMLElement>('.stock-workspace-nav__item.is-active')
+    if (!activeEl) return
+    const left = activeEl.offsetLeft - (container.clientWidth - activeEl.clientWidth) / 2
+    container.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
+  })
+}
+
+watch(activeKey, scrollActiveIntoView)
 
 const navigate = async (path: string) => {
   if (route.path !== path) await router.push(path)

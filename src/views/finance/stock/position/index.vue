@@ -1423,7 +1423,28 @@ watch(activeTab, (tab) => {
   if (tab === 'trades' && !tradesLoaded.value) loadTrades()
 })
 
-onMounted(loadData)
+// 从风险看板等页面携带 ?code= 跳转时，自动过滤并打开对应持仓的个股详情
+const applyRouteFocus = async () => {
+  const route = useRoute()
+  const router = useRouter()
+  const code = typeof route.query.code === 'string' ? route.query.code.trim() : ''
+  if (!code) return
+  positionKeyword.value = code
+  await nextTick()
+  const target = rows.value.find((row) => row.code === code || row.symbol === code)
+  if (target?.track) {
+    detailRef.value?.open(target.track)
+  } else if (!target) {
+    message.info(`未找到代码为 ${code} 的持仓`)
+  }
+  const { code: _code, ...restQuery } = route.query
+  router.replace({ path: route.path, query: restQuery })
+}
+
+onMounted(async () => {
+  await loadData()
+  await applyRouteFocus()
+})
 </script>
 
 <style scoped>

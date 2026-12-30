@@ -127,6 +127,14 @@
           </el-form-item>
         </div>
         <div class="preference-section-title">站外推送渠道</div>
+        <el-alert
+          v-if="!preferenceForm.emailEnabled && !preferenceForm.wecomEnabled"
+          type="info"
+          :closable="false"
+          show-icon
+          class="preference-alert"
+          title="未开启任何站外渠道，消息只会出现在站内消息中心"
+        />
         <el-form-item label="邮件通知">
           <el-switch v-model="preferenceForm.emailEnabled" />
           <el-input
@@ -136,6 +144,9 @@
             placeholder="接收邮箱，例如 name@example.com"
             maxlength="128"
           />
+          <span v-if="preferenceForm.emailEnabled" class="muted-text preference-hint">
+            需填写有效邮箱，并确保服务端已配置发件邮箱，否则发送记录会显示失败
+          </span>
         </el-form-item>
         <el-form-item label="企业微信机器人">
           <el-switch v-model="preferenceForm.wecomEnabled" />
@@ -146,6 +157,9 @@
             placeholder="企业微信群机器人 Webhook 地址"
             maxlength="500"
           />
+          <span v-if="preferenceForm.wecomEnabled" class="muted-text preference-hint">
+            在群聊中添加机器人后复制 Webhook 地址，需以 https:// 开头
+          </span>
         </el-form-item>
         <div class="preference-grid">
           <el-form-item label="免打扰开始">
@@ -307,12 +321,38 @@ const openPreference = async () => {
 
 const savePreference = async () => {
   if (preferenceSaving.value) return
+  if (preferenceForm.emailEnabled) {
+    const email = (preferenceForm.email || '').trim()
+    if (!email) {
+      message.warning('已开启邮件通知，请填写接收邮箱')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      message.warning('接收邮箱格式不正确')
+      return
+    }
+  }
+  if (preferenceForm.wecomEnabled) {
+    const webhook = (preferenceForm.wecomWebhook || '').trim()
+    if (!webhook) {
+      message.warning('已开启企业微信通知，请填写机器人 Webhook 地址')
+      return
+    }
+    if (!/^https?:\/\//i.test(webhook)) {
+      message.warning('企业微信 Webhook 需以 http:// 或 https:// 开头')
+      return
+    }
+  }
+  if (!!preferenceForm.quietStart !== !!preferenceForm.quietEnd) {
+    message.warning('免打扰开始与结束时间需同时填写或同时清空')
+    return
+  }
   preferenceSaving.value = true
   try {
     await MessageStockApi.updatePreference({
       ...preferenceForm,
-      email: preferenceForm.email || null,
-      wecomWebhook: preferenceForm.wecomWebhook || null,
+      email: preferenceForm.email?.trim() || null,
+      wecomWebhook: preferenceForm.wecomWebhook?.trim() || null,
       quietStart: preferenceForm.quietStart || null,
       quietEnd: preferenceForm.quietEnd || null
     })
@@ -479,6 +519,10 @@ onMounted(loadAll)
 
 .preference-hint {
   margin-left: 10px;
+}
+
+.preference-alert {
+  margin-bottom: 10px;
 }
 
 .message-filter {

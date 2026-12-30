@@ -69,5 +69,11 @@ export const InvestmentAccountStockApi = {
     request.get<StockInvestmentAccountValueVO[]>({
       url: '/finance/stock-investment-account/value/list',
       params: { accountId }
+    }),
+
+  importFromSnapshot: (accountId: number) =>
+    request.post<number>({
+      url: '/finance/stock-investment-account/value/import-snapshot',
+      params: { accountId }
     })
 }
