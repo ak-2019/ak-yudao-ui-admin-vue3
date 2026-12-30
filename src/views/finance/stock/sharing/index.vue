@@ -16,6 +16,9 @@
         <el-button :loading="loading" @click="reloadAll">
           <Icon icon="ep:refresh" class="mr-5px" />刷新
         </el-button>
+        <el-button v-hasPermi="['finance:stock-share:query']" @click="openBackup">
+          <Icon icon="ep:folder-opened" class="mr-5px" />数据备份
+        </el-button>
         <el-button
           v-if="activeTab === 'links'"
           v-hasPermi="['finance:stock-share:create']"
@@ -433,11 +436,85 @@
         </el-table>
       </template>
     </el-drawer>
+
+    <el-dialog v-model="backupVisible" title="数据备份与恢复" width="min(680px, calc(100vw - 24px))" append-to-body>
+      <div class="backup-section">
+        <div class="backup-title">导出备份</div>
+        <p class="backup-desc">
+          导出当前账号的持仓、清仓、成交、交易计划、预警规则与触发记录、消息偏好、投资账户与目标配置、事件日历等数据为 JSON 文件。
+        </p>
+        <el-button type="primary" :loading="backupExporting" @click="exportBackup">
+          <Icon icon="ep:download" class="mr-5px" />导出 JSON 备份
+        </el-button>
+      </div>
+      <el-divider />
+      <div class="backup-section">
+        <div class="backup-title">从备份恢复</div>
+        <p class="backup-desc">选择之前导出的 JSON 备份文件，确认内容后选择恢复策略导入。</p>
+        <input
+          ref="backupInputRef"
+          type="file"
+          accept=".json,application/json"
+          class="backup-file-input"
+          @change="handleBackupFileChange"
+        />
+        <el-button v-hasPermi="['finance:stock-share:create']" @click="backupInputRef?.click()">
+          <Icon icon="ep:upload" class="mr-5px" />选择备份文件
+        </el-button>
+        <div v-if="backupFileInfo" class="backup-file-info">
+          <div>文件：{{ backupFileInfo.fileName }}</div>
+          <div>
+            版本：{{ backupFileInfo.payload.version || '未知' }} · 导出时间：
+            {{ formatTime(backupFileInfo.payload.exportedAt) || '--' }} · 记录数：{{
+              backupFileInfo.payload.totalRecords ?? '--'
+            }}
+          </div>
+        </div>
+        <div v-if="backupFileInfo" class="backup-strategy">
+          <el-radio-group v-model="backupStrategy" size="small">
+            <el-radio-button value="MERGE">合并（跳过已存在记录）</el-radio-button>
+            <el-radio-button value="OVERWRITE">覆盖（先清空当前数据）</el-radio-button>
+          </el-radio-group>
+          <el-alert
+            v-if="backupStrategy === 'OVERWRITE'"
+            type="warning"
+            :closable="false"
+            show-icon
+            title="覆盖模式会先删除当前账号的持仓、成交、计划、预警、投资账户等数据，再导入备份内容，请确认已导出最新备份。"
+            class="backup-alert"
+          />
+          <el-button v-hasPermi="['finance:stock-share:create']" type="primary" :loading="backupImporting" @click="importBackup">
+            开始导入
+          </el-button>
+        </div>
+        <div v-if="backupResult" class="backup-result">
+          <el-alert
+            type="success"
+            :closable="false"
+            show-icon
+            :title="`导入完成：共 ${backupResult.totalImported} 条，跳过 ${backupResult.skippedCount} 条，异常 ${backupResult.errors.length} 条`"
+          />
+          <div class="backup-counts">
+            <el-tag v-for="(count, key) in backupResult.importedCounts" :key="key" size="small" effect="plain">
+              {{ backupEntityLabel(String(key)) }} {{ count }}
+            </el-tag>
+          </div>
+          <ul v-if="backupResult.errors.length" class="backup-errors">
+            <li v-for="(err, index) in backupResult.errors" :key="index">{{ err }}</li>
+          </ul>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { BriefingStockApi, SharingStockApi } from '@/api/finance/stock'
+import { BackupStockApi, BriefingStockApi, SharingStockApi } from '@/api/finance/stock'
+import type {
+  StockBackupFilePayload,
+  StockBackupImportRespVO,
+  StockBackupStrategy
+} from '@/api/finance/stock'
 import type { StockReviewRuleVO } from '@/api/finance/stock/review-rule'
 import type {
   StockAuditLogPageParams,
@@ -486,6 +563,99 @@ const auditRange = ref<[string, string] | null>(null)
 const auditQuery = reactive<StockAuditLogPageParams>({ pageNo: 1, pageSize: 20 })
 
 const canManage = checkPermi(['finance:stock-share:create'])
+
+const backupVisible = ref(false)
+const backupExporting = ref(false)
+const backupImporting = ref(false)
+const backupInputRef = ref<HTMLInputElement>()
+const backupFileInfo = ref<{ fileName: string; payload: StockBackupFilePayload } | null>(null)
+const backupStrategy = ref<StockBackupStrategy>('MERGE')
+const backupResult = ref<StockBackupImportRespVO>()
+const backupEntityLabels: Record<string, string> = {
+  positions: '持仓',
+  closedPositions: '清仓记录',
+  tradeRecords: '成交记录',
+  tradePlans: '交易计划',
+  alertRules: '预警规则',
+  alertEvents: '预警触发',
+  messagePreferences: '通知偏好',
+  investmentAccounts: '投资账户',
+  investmentAccountValues: '账户资产记录',
+  rebalanceTargets: '再平衡目标',
+  rebalanceIndustries: '行业目标',
+  events: '事件日历'
+}
+const backupEntityLabel = (key: string) => backupEntityLabels[key] || key
+
+const openBackup = () => {
+  backupFileInfo.value = null
+  backupResult.value = undefined
+  backupStrategy.value = 'MERGE'
+  backupVisible.value = true
+  if (backupInputRef.value) backupInputRef.value.value = ''
+}
+
+const exportBackup = async () => {
+  if (backupExporting.value) return
+  backupExporting.value = true
+  try {
+    const data = await BackupStockApi.exportData()
+    download.file(
+      new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+      `stock-backup-${dayjs().format('YYYYMMDD-HHmm')}.json`,
+      'application/json'
+    )
+    message.success('备份已导出')
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    backupExporting.value = false
+  }
+}
+
+const handleBackupFileChange = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    const text = await file.text()
+    const payload = JSON.parse(text) as StockBackupFilePayload
+    if (!payload || typeof payload !== 'object' || !payload.version) {
+      message.error('备份文件格式不正确，缺少版本号')
+      return
+    }
+    backupFileInfo.value = { fileName: file.name, payload }
+    backupResult.value = undefined
+  } catch {
+    message.error('无法解析备份文件，请确认是导出的 JSON 备份')
+  } finally {
+    input.value = ''
+  }
+}
+
+const importBackup = async () => {
+  if (!backupFileInfo.value || backupImporting.value) return
+  if (backupStrategy.value === 'OVERWRITE') {
+    try {
+      await message.confirm('覆盖导入会先清空当前账号的持仓、成交、计划、预警、投资账户等数据，确定继续吗？')
+    } catch {
+      return
+    }
+  }
+  backupImporting.value = true
+  try {
+    backupResult.value = await BackupStockApi.importData(
+      backupFileInfo.value.payload,
+      backupStrategy.value
+    )
+    message.success(`导入完成，共 ${backupResult.value.totalImported} 条`)
+    await reloadAll()
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    backupImporting.value = false
+  }
+}
 
 const auditActions = [
   { label: '新增持仓', value: 'POSITION_CREATE' },
@@ -892,6 +1062,71 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.backup-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.backup-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.backup-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--el-text-color-secondary);
+}
+
+.backup-file-input {
+  display: none;
+}
+
+.backup-file-info {
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color-light);
+  border-radius: 8px;
+  word-break: break-all;
+}
+
+.backup-strategy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.backup-alert {
+  width: 100%;
+}
+
+.backup-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.backup-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.backup-errors {
+  padding-left: 18px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--el-color-danger);
+}
+
 .sharing-tabs :deep(.el-tabs__header) {
   margin-bottom: 12px;
 }

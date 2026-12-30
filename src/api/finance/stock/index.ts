@@ -14,6 +14,7 @@ import { InvestmentAccountStockApi } from './investment-account'
 import { RebalanceStockApi } from './rebalance'
 import { EventStockApi } from './events'
 import { BehaviorStockApi } from './behavior'
+import { BackupStockApi } from './backup'
 
 export * from './types'
 export * from './alert'
@@ -28,7 +29,8 @@ export * from './investment-account'
 export * from './rebalance'
 export * from './events'
 export * from './behavior'
-export { WorkspaceStockApi, StatisticsStockApi, MarketStockApi, InformationStockApi, AlertStockApi, BriefingStockApi, DimensionStockApi, NaturalQueryStockApi, SharingStockApi, MessageStockApi, RiskStockApi, DataQualityStockApi, InvestmentAccountStockApi, RebalanceStockApi, EventStockApi, BehaviorStockApi }
+export * from './backup'
+export { WorkspaceStockApi, StatisticsStockApi, MarketStockApi, InformationStockApi, AlertStockApi, BriefingStockApi, DimensionStockApi, NaturalQueryStockApi, SharingStockApi, MessageStockApi, RiskStockApi, DataQualityStockApi, InvestmentAccountStockApi, RebalanceStockApi, EventStockApi, BehaviorStockApi, BackupStockApi }
 
 /** 股票模块 API 聚合出口，保持原有按领域调用方式不变 */
 export const StockApi = {
@@ -47,5 +49,6 @@ export const StockApi = {
   ...InvestmentAccountStockApi,
   ...RebalanceStockApi,
   ...EventStockApi,
-  ...BehaviorStockApi
+  ...BehaviorStockApi,
+  ...BackupStockApi
 }
