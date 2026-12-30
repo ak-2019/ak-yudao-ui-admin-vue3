@@ -244,7 +244,12 @@ const scrollActiveIntoView = () => {
     if (!container) return
     const activeEl = container.querySelector<HTMLElement>('.stock-workspace-nav__item.is-active')
     if (!activeEl) return
-    const left = activeEl.offsetLeft - (container.clientWidth - activeEl.clientWidth) / 2
+    const containerRect = container.getBoundingClientRect()
+    const activeRect = activeEl.getBoundingClientRect()
+    const left =
+      container.scrollLeft +
+      (activeRect.left - containerRect.left) -
+      (container.clientWidth - activeRect.width) / 2
     container.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
   })
 }

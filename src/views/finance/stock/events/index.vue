@@ -46,7 +46,7 @@
                 class="calendar-chip"
                 :class="`type-${event.eventType.toLowerCase()}`"
                 :title="`${event.eventTypeLabel || ''} · ${event.title}`"
-                @click.stop="openEdit(event)"
+                @click.stop="canManage && openEdit(event)"
               >
                 {{ event.name || event.title }}
               </span>
@@ -192,10 +192,12 @@ import {
 } from '@/api/finance/stock'
 import StockPageHeader from '../components/StockPageHeader.vue'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
+import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'FinanceStockEvents' })
 
 const message = useMessage()
+const canManage = checkPermi(['finance:stock-event:update'])
 const loading = ref(false)
 const submitting = ref(false)
 const events = ref<StockEventVO[]>([])

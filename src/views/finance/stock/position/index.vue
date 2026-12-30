@@ -1002,6 +1002,8 @@ import type {
 defineOptions({ name: 'FinanceStockPosition' })
 
 const message = useMessage()
+const route = useRoute()
+const router = useRouter()
 const loading = ref(false)
 const workspaceCache = useStockWorkspaceCache()
 const quoteLoading = ref(false)
@@ -1425,8 +1427,6 @@ watch(activeTab, (tab) => {
 
 // 从风险看板等页面携带 ?code= 跳转时，自动过滤并打开对应持仓的个股详情
 const applyRouteFocus = async () => {
-  const route = useRoute()
-  const router = useRouter()
   const code = typeof route.query.code === 'string' ? route.query.code.trim() : ''
   if (!code) return
   positionKeyword.value = code
