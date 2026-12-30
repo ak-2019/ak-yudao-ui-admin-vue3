@@ -50,6 +50,107 @@
       </div>
 
       <el-card shadow="never">
+        <template #header>
+          <div class="metrics-header">
+            <span>组合指标</span>
+            <div class="metrics-actions">
+              <el-select v-model="benchmarkCode" size="small" class="benchmark-select" @change="loadMetrics">
+                <el-option label="沪深 300" value="000300" />
+                <el-option label="上证指数" value="000001" />
+                <el-option label="深证成指" value="399001" />
+              </el-select>
+              <el-button size="small" :loading="metricsLoading" @click="loadMetrics">刷新指标</el-button>
+            </div>
+          </div>
+        </template>
+        <template v-if="metrics">
+          <el-alert
+            v-if="metrics.message"
+            type="info"
+            :closable="false"
+            show-icon
+            :title="metrics.message"
+            class="metrics-alert"
+          />
+          <div class="risk-metrics metrics-grid">
+            <div class="risk-metric">
+              <span>年化收益率</span>
+              <strong :class="changeClass(metrics.annualizedReturn, 'profit')">
+                {{ formatPercent(metrics.annualizedReturn, true) }}
+              </strong>
+              <small>样本 {{ metrics.sampleDays ?? 0 }} 个净值点</small>
+            </div>
+            <div class="risk-metric">
+              <span>年化波动率</span>
+              <strong>{{ formatPercent(metrics.annualizedVolatility) }}</strong>
+              <small>按日收益年化（252 日）</small>
+            </div>
+            <div class="risk-metric">
+              <span>夏普比率</span>
+              <strong>{{ metrics.sharpeRatio == null ? '--' : metrics.sharpeRatio.toFixed(2) }}</strong>
+              <small>无风险利率 {{ formatPercent(metrics.riskFreeRate) }}</small>
+            </div>
+            <div class="risk-metric">
+              <span>Beta（{{ metrics.benchmarkName || '--' }}）</span>
+              <strong>{{ metrics.beta == null ? '--' : metrics.beta.toFixed(2) }}</strong>
+            </div>
+            <div class="risk-metric">
+              <span>与基准相关性</span>
+              <strong>{{ metrics.correlation == null ? '--' : metrics.correlation.toFixed(2) }}</strong>
+            </div>
+            <div class="risk-metric">
+              <span>最大回撤区间</span>
+              <strong :class="metrics.maxDrawdownRate != null && metrics.maxDrawdownRate < -10 ? 'text-danger' : ''">
+                {{ formatPercent(metrics.maxDrawdownRate) }}
+              </strong>
+              <small v-if="metrics.maxDrawdownPeakDate">
+                {{ metrics.maxDrawdownPeakDate }} ~ {{ metrics.maxDrawdownTroughDate || '--' }}
+              </small>
+            </div>
+          </div>
+
+          <div class="correlation-block">
+            <div class="correlation-title">持仓相关性矩阵（近 90 个交易日日收益）</div>
+            <el-alert
+              v-if="metrics.correlationMessage"
+              type="info"
+              :closable="false"
+              show-icon
+              :title="metrics.correlationMessage"
+            />
+            <div v-else class="correlation-table-wrap">
+              <table class="correlation-table">
+                <thead>
+                  <tr>
+                    <th>股票</th>
+                    <th v-for="stock in metrics.correlationStocks" :key="stock.stockId ?? stock.code ?? ''">
+                      {{ stock.name || stock.code || '--' }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(row, rowIndex) in metrics.correlationMatrix" :key="rowIndex">
+                    <th>{{ metrics.correlationStocks[rowIndex]?.name || metrics.correlationStocks[rowIndex]?.code || '--' }}</th>
+                    <td
+                      v-for="(value, colIndex) in row"
+                      :key="colIndex"
+                      :class="correlationClass(value)"
+                    >
+                      {{ value == null ? '--' : value.toFixed(2) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="muted-text correlation-hint">
+                相关系数接近 1 表示走势高度同步（分散效果弱），接近 -1 表示反向波动；色块越深表示正相关越强
+              </div>
+            </div>
+          </div>
+        </template>
+        <div v-else-if="metricsLoading" class="muted-text">正在计算组合指标…</div>
+      </el-card>
+
+      <el-card shadow="never">
         <template #header>风险提示</template>
         <ul class="risk-tip-list">
           <li v-for="(tip, index) in overview.riskTips" :key="index">{{ tip }}</li>
@@ -151,15 +252,23 @@
 </template>
 
 <script setup lang="ts">
-import { RiskStockApi, type StockRiskOverviewVO } from '@/api/finance/stock'
+import { RiskStockApi, type StockRiskMetricsVO, type StockRiskOverviewVO } from '@/api/finance/stock'
 import StockPageHeader from '../components/StockPageHeader.vue'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
-import { formatDateTime, formatNumber, formatPercent as formatPercentText } from '../utils/format'
+import {
+  changeClass as changeClassValue,
+  formatDateTime,
+  formatNumber,
+  formatPercent as formatPercentText
+} from '../utils/format'
 
 defineOptions({ name: 'FinanceStockRisk' })
 
 const loading = ref(false)
+const metricsLoading = ref(false)
 const overview = ref<StockRiskOverviewVO>()
+const metrics = ref<StockRiskMetricsVO>()
+const benchmarkCode = ref('000300')
 const router = useRouter()
 
 const goPosition = (code?: string) => {
@@ -170,13 +279,34 @@ const goPosition = (code?: string) => {
 const formatTime = (value?: string | number | null) => formatDateTime(value)
 const formatAmount = (value?: number | null) => formatNumber(value, { digits: 2, minDigits: 2 })
 const formatPercent = (value?: number | null, sign = false) => formatPercentText(value, { sign })
+const changeClass = (value?: number | null, prefix: 'price' | 'profit' = 'price') =>
+  changeClassValue(value, prefix)
+const correlationClass = (value?: number | null) => {
+  if (value == null) return ''
+  if (value >= 0.7) return 'is-strong'
+  if (value >= 0.4) return 'is-medium'
+  if (value <= -0.3) return 'is-negative'
+  return ''
+}
 const riskLabel = (level?: string) =>
   level === 'HIGH' ? '高' : level === 'MEDIUM' ? '中' : '低'
 const riskTagType = (level?: string) =>
   level === 'HIGH' ? 'danger' : level === 'MEDIUM' ? 'warning' : 'success'
 
+const loadMetrics = async () => {
+  metricsLoading.value = true
+  try {
+    metrics.value = await RiskStockApi.getRiskMetrics(benchmarkCode.value)
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    metricsLoading.value = false
+  }
+}
+
 const load = async () => {
   loading.value = true
+  loadMetrics()
   try {
     overview.value = await RiskStockApi.getRiskOverview()
   } catch {
@@ -256,6 +386,92 @@ onMounted(load)
 .discipline-grid strong {
   font-size: 17px;
   font-variant-numeric: tabular-nums;
+}
+
+.metrics-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.metrics-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.benchmark-select {
+  width: 120px;
+}
+
+.metrics-alert {
+  margin-bottom: 10px;
+}
+
+.metrics-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.text-danger {
+  color: var(--el-color-danger);
+}
+
+.correlation-block {
+  margin-top: 12px;
+}
+
+.correlation-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.correlation-table-wrap {
+  overflow-x: auto;
+}
+
+.correlation-table {
+  width: 100%;
+  min-width: 420px;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+
+.correlation-table th,
+.correlation-table td {
+  padding: 8px 10px;
+  text-align: center;
+  border: 1px solid var(--el-border-color-lighter);
+  font-variant-numeric: tabular-nums;
+}
+
+.correlation-table th {
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color-light);
+  white-space: nowrap;
+}
+
+.correlation-table td.is-strong {
+  font-weight: 600;
+  color: var(--el-color-danger);
+  background: color-mix(in srgb, var(--el-color-danger) 18%, transparent);
+}
+
+.correlation-table td.is-medium {
+  color: var(--el-color-warning-dark-2);
+  background: color-mix(in srgb, var(--el-color-warning) 14%, transparent);
+}
+
+.correlation-table td.is-negative {
+  color: var(--el-color-success-dark-2);
+  background: color-mix(in srgb, var(--el-color-success) 12%, transparent);
+}
+
+.correlation-hint {
+  margin-top: 6px;
 }
 
 .muted-text {

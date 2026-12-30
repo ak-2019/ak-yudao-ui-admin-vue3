@@ -39,7 +39,42 @@ export interface StockRiskOverviewVO {
   industryRisks: StockRiskIndustryVO[]
 }
 
+export interface StockRiskCorrelationStockVO {
+  stockId: number | null
+  code: string | null
+  name: string | null
+  holdingAmount: number | null
+}
+
+export interface StockRiskMetricsVO {
+  generatedAt: string | null
+  benchmarkCode: string | null
+  benchmarkName: string | null
+  riskFreeRate: number | null
+  sampleDays: number | null
+  beginDate: string | null
+  endDate: string | null
+  annualizedReturn: number | null
+  annualizedVolatility: number | null
+  sharpeRatio: number | null
+  maxDrawdownRate: number | null
+  maxDrawdownPeakDate: string | null
+  maxDrawdownTroughDate: string | null
+  beta: number | null
+  correlation: number | null
+  message: string | null
+  correlationMessage: string | null
+  correlationStocks: StockRiskCorrelationStockVO[]
+  correlationMatrix: Array<Array<number | null>>
+}
+
 export const RiskStockApi = {
   getRiskOverview: () =>
-    request.get<StockRiskOverviewVO>({ url: '/finance/stock-risk/overview' })
+    request.get<StockRiskOverviewVO>({ url: '/finance/stock-risk/overview' }),
+
+  getRiskMetrics: (benchmarkCode?: string) =>
+    request.get<StockRiskMetricsVO>({
+      url: '/finance/stock-risk/metrics',
+      params: benchmarkCode ? { benchmarkCode } : undefined
+    })
 }
