@@ -232,7 +232,11 @@ const submit = async () => {
   loading.value = true
   try {
     result.value = await StockTradeRecordApi.reconcileBrokerCsv(rawFile)
-    const diffs = result.value.amountDiffCount + result.value.brokerOnlyCount + result.value.localOnlyCount
+    const diffs =
+      result.value.amountDiffCount +
+      result.value.brokerOnlyCount +
+      result.value.localOnlyCount +
+      result.value.duplicateCount
     if (diffs > 0) message.warning(`对账完成，发现 ${diffs} 笔差异`)
     else message.success('对账完成，账单与本地成交完全一致')
   } catch {
