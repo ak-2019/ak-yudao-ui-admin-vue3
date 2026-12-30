@@ -65,6 +65,7 @@ type WorkspaceKey =
   | 'risk'
   | 'dataQuality'
   | 'investmentAccount'
+  | 'behavior'
 
 interface WorkspaceItem {
   key: WorkspaceKey
@@ -127,6 +128,14 @@ const items: WorkspaceItem[] = [
     path: '/finance/stock-investment-account',
     description: '管理多个投资账户档案、资产记录与收益率目标进度',
     match: ['/finance/stock-investment-account']
+  },
+  {
+    key: 'behavior',
+    label: '行为体检',
+    icon: 'ep:opportunity',
+    path: '/finance/stock-behavior',
+    description: '诊断追涨杀跌、处置效应与交易频率，输出行为评分与改进建议',
+    match: ['/finance/stock-behavior']
   },
   {
     key: 'ai',
