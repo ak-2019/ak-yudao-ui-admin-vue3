@@ -15,6 +15,12 @@
         <el-button :loading="loading" @click="loadAll">
           <Icon icon="ep:refresh" class="mr-5px" />刷新
         </el-button>
+        <el-button @click="openPreference">
+          <Icon icon="ep:setting" class="mr-5px" />通知设置
+        </el-button>
+        <el-button @click="openSendLogs">
+          <Icon icon="ep:promotion" class="mr-5px" />发送记录
+        </el-button>
         <el-button
           v-hasPermi="['finance:stock-message:update']"
           :disabled="unreadCount === 0"
@@ -24,6 +30,14 @@
         </el-button>
       </template>
     </StockPageHeader>
+
+    <el-alert
+      v-if="offlineSnapshotAt"
+      type="warning"
+      :closable="false"
+      show-icon
+      :title="`当前展示离线快照（保存于 ${formatTime(offlineSnapshotAt)}），联网后可刷新最新消息`"
+    />
 
     <el-card shadow="never">
       <div class="finance-toolbar message-toolbar">
@@ -94,14 +108,129 @@
         />
       </div>
     </el-card>
+
+    <el-dialog v-model="preferenceVisible" title="通知设置" width="min(620px, calc(100vw - 24px))">
+      <el-form label-position="top">
+        <div class="preference-section-title">站内消息类型</div>
+        <div class="preference-grid">
+          <el-form-item label="预警触发">
+            <el-switch v-model="preferenceForm.alertEnabled" />
+          </el-form-item>
+          <el-form-item label="行情同步失败">
+            <el-switch v-model="preferenceForm.syncFailedEnabled" />
+          </el-form-item>
+          <el-form-item label="复盘简报">
+            <el-switch v-model="preferenceForm.briefingEnabled" />
+          </el-form-item>
+          <el-form-item label="AI 报告">
+            <el-switch v-model="preferenceForm.aiReportEnabled" />
+          </el-form-item>
+        </div>
+        <div class="preference-section-title">站外推送渠道</div>
+        <el-form-item label="邮件通知">
+          <el-switch v-model="preferenceForm.emailEnabled" />
+          <el-input
+            v-model="preferenceForm.email"
+            class="preference-input"
+            :disabled="!preferenceForm.emailEnabled"
+            placeholder="接收邮箱，例如 name@example.com"
+            maxlength="128"
+          />
+        </el-form-item>
+        <el-form-item label="企业微信机器人">
+          <el-switch v-model="preferenceForm.wecomEnabled" />
+          <el-input
+            v-model="preferenceForm.wecomWebhook"
+            class="preference-input"
+            :disabled="!preferenceForm.wecomEnabled"
+            placeholder="企业微信群机器人 Webhook 地址"
+            maxlength="500"
+          />
+        </el-form-item>
+        <div class="preference-grid">
+          <el-form-item label="免打扰开始">
+            <el-time-picker
+              v-model="preferenceForm.quietStart"
+              value-format="HH:mm"
+              format="HH:mm"
+              clearable
+              placeholder="例如 22:00"
+              class="!w-full"
+            />
+          </el-form-item>
+          <el-form-item label="免打扰结束">
+            <el-time-picker
+              v-model="preferenceForm.quietEnd"
+              value-format="HH:mm"
+              format="HH:mm"
+              clearable
+              placeholder="例如 08:00"
+              class="!w-full"
+            />
+          </el-form-item>
+        </div>
+        <el-form-item label="每日摘要">
+          <el-switch v-model="preferenceForm.dailyDigestEnabled" />
+          <span class="muted-text preference-hint">每天 9 点有未读消息时汇总发送一条摘要</span>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="preferenceVisible = false">取消</el-button>
+        <el-button type="primary" :loading="preferenceSaving" @click="savePreference">保存设置</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="sendLogVisible" title="站外发送记录" width="min(760px, calc(100vw - 24px))">
+      <el-table v-loading="sendLogLoading" :data="sendLogs" size="small" border empty-text="暂无发送记录">
+        <el-table-column label="时间" width="150">
+          <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
+        </el-table-column>
+        <el-table-column label="渠道" width="90">
+          <template #default="{ row }">{{ row.channel === 'email' ? '邮件' : row.channel === 'wecom' ? '企微' : row.channel }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="86">
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain" :type="row.status === 'SUCCESS' ? 'success' : row.status === 'SKIPPED' ? 'info' : 'danger'">
+              {{ row.status === 'SUCCESS' ? '成功' : row.status === 'SKIPPED' ? '跳过' : '失败' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="target" label="目标" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="errorMessage" label="说明" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="retryCount" label="重试" width="70" align="right" />
+        <el-table-column label="操作" width="80" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" :disabled="row.status === 'SUCCESS'" @click="retryLog(row)">重试</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="pagination-wrap">
+        <el-pagination
+          v-model:current-page="sendLogQuery.pageNo"
+          v-model:page-size="sendLogQuery.pageSize"
+          :total="sendLogTotal"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next"
+          @current-change="loadSendLogs"
+          @size-change="loadSendLogs"
+        />
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { MessageStockApi } from '@/api/finance/stock'
-import type { StockMessagePageParams, StockMessageVO } from '@/api/finance/stock'
+import type {
+  StockMessagePageParams,
+  StockMessagePreferenceVO,
+  StockMessageSendLogPageParams,
+  StockMessageSendLogVO,
+  StockMessageVO
+} from '@/api/finance/stock'
 import StockPageHeader from '../components/StockPageHeader.vue'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
+import { readOfflineSnapshot, saveOfflineSnapshot } from '../composables/useOfflineSnapshot'
 
 defineOptions({ name: 'FinanceStockMessage' })
 
@@ -113,6 +242,15 @@ const messages = ref<StockMessageVO[]>([])
 const total = ref(0)
 const unreadCount = ref(0)
 const readStatus = ref<'ALL' | 'UNREAD' | 'READ'>('ALL')
+const offlineSnapshotAt = ref<number | null>(null)
+const OFFLINE_KEY = 'message'
+const persistSnapshot = () => {
+  saveOfflineSnapshot(OFFLINE_KEY, {
+    messages: messages.value,
+    total: total.value,
+    unreadCount: unreadCount.value
+  })
+}
 
 const query = reactive<StockMessagePageParams>({
   pageNo: 1,
@@ -131,7 +269,92 @@ const typeOptions = [
   { label: '系统通知', value: 'SYSTEM' }
 ]
 
-const formatTime = (value?: string | null) => {
+const preferenceVisible = ref(false)
+const preferenceSaving = ref(false)
+const preferenceForm = reactive<StockMessagePreferenceVO>({
+  emailEnabled: false,
+  wecomEnabled: false,
+  email: '',
+  wecomWebhook: '',
+  alertEnabled: true,
+  syncFailedEnabled: true,
+  briefingEnabled: true,
+  aiReportEnabled: true,
+  dailyDigestEnabled: false,
+  quietStart: null,
+  quietEnd: null
+})
+
+const sendLogVisible = ref(false)
+const sendLogLoading = ref(false)
+const sendLogs = ref<StockMessageSendLogVO[]>([])
+const sendLogTotal = ref(0)
+const sendLogQuery = reactive<StockMessageSendLogPageParams>({ pageNo: 1, pageSize: 20 })
+
+const openPreference = async () => {
+  preferenceVisible.value = true
+  try {
+    const data = await MessageStockApi.getPreference()
+    Object.assign(preferenceForm, {
+      ...data,
+      email: data.email || '',
+      wecomWebhook: data.wecomWebhook || ''
+    })
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  }
+}
+
+const savePreference = async () => {
+  if (preferenceSaving.value) return
+  preferenceSaving.value = true
+  try {
+    await MessageStockApi.updatePreference({
+      ...preferenceForm,
+      email: preferenceForm.email || null,
+      wecomWebhook: preferenceForm.wecomWebhook || null,
+      quietStart: preferenceForm.quietStart || null,
+      quietEnd: preferenceForm.quietEnd || null
+    })
+    message.success('通知设置已保存')
+    preferenceVisible.value = false
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    preferenceSaving.value = false
+  }
+}
+
+const loadSendLogs = async () => {
+  sendLogLoading.value = true
+  try {
+    const page = await MessageStockApi.getSendLogPage({ ...sendLogQuery })
+    sendLogs.value = page.list
+    sendLogTotal.value = page.total
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    sendLogLoading.value = false
+  }
+}
+
+const openSendLogs = () => {
+  sendLogVisible.value = true
+  sendLogQuery.pageNo = 1
+  loadSendLogs()
+}
+
+const retryLog = async (row: StockMessageSendLogVO) => {
+  try {
+    await MessageStockApi.retrySendLog(row.id)
+    message.success('已重新尝试发送')
+    await loadSendLogs()
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  }
+}
+
+const formatTime = (value?: string | number | null) => {
   if (!value) return '--'
   const date = new Date(typeof value === 'number' ? value : String(value).replace(/-/g, '/'))
   if (Number.isNaN(date.getTime())) return String(value)
@@ -151,8 +374,20 @@ const loadMessages = async () => {
     const page = await MessageStockApi.getPage(buildParams())
     messages.value = page.list
     total.value = page.total
+    offlineSnapshotAt.value = null
+    persistSnapshot()
   } catch {
-    // 请求错误由 Axios 全局拦截器提示
+    const snapshot = readOfflineSnapshot<{
+      messages: StockMessageVO[]
+      total: number
+      unreadCount: number
+    }>(OFFLINE_KEY)
+    if (snapshot) {
+      messages.value = snapshot.data.messages || []
+      total.value = snapshot.data.total || 0
+      unreadCount.value = snapshot.data.unreadCount || 0
+      offlineSnapshotAt.value = snapshot.savedAt
+    }
   } finally {
     loading.value = false
   }
@@ -169,6 +404,7 @@ const loadUnread = async () => {
 
 const loadAll = async () => {
   await Promise.all([loadMessages(), loadUnread()])
+  if (!offlineSnapshotAt.value) persistSnapshot()
 }
 
 const handleSizeChange = () => {
@@ -222,6 +458,27 @@ onMounted(loadAll)
 .message-toolbar {
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.preference-section-title {
+  margin: 6px 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.preference-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.preference-input {
+  margin-top: 8px;
+}
+
+.preference-hint {
+  margin-left: 10px;
 }
 
 .message-filter {

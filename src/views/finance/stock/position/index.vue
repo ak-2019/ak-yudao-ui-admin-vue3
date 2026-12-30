@@ -18,6 +18,14 @@
     />
   </ContentWrap>
 
+  <el-alert
+    v-if="offlineSnapshotAt"
+    type="warning"
+    :closable="false"
+    show-icon
+    :title="`当前展示离线快照（保存于 ${dayjs(offlineSnapshotAt).format('YYYY-MM-DD HH:mm')}），联网后可刷新最新持仓`"
+  />
+
   <ContentWrap>
     <el-tabs v-model="activeTab" class="portfolio-tabs">
       <el-tab-pane label="当前持仓" name="positions">
@@ -36,6 +44,7 @@
           >
         </div>
 
+        <div class="position-desktop-table">
         <el-table
           v-loading="loading"
           :data="displayPositionRows"
@@ -440,6 +449,36 @@
             </template>
           </el-table-column>
         </el-table>
+        </div>
+        <div v-loading="loading" class="mobile-position-list">
+          <article v-for="row in displayPositionRows" :key="row.id" class="mobile-position-card">
+            <div class="mobile-position-head">
+              <div>
+                <strong>{{ row.name }}</strong>
+                <span class="muted-text">{{ row.symbol }} · {{ row.relatedSector || '未分类' }}</span>
+              </div>
+              <div class="mobile-position-value">
+                <strong>{{ formatAmount(row.valuationAmount) }}</strong>
+                <span :class="changeClass(row.effectiveHoldingProfitLoss)">
+                  {{ formatSignedAmount(row.effectiveHoldingProfitLoss) }}
+                  ({{ formatPercent(row.effectiveHoldingProfitRate) }})
+                </span>
+              </div>
+            </div>
+            <div class="mobile-position-meta">
+              <span>现价 {{ formatPrice(row.latestPrice) }}</span>
+              <span>成本 {{ formatPrice(row.averageCostPrice) }}</span>
+              <span>数量 {{ formatQuantity(row.quantity) }}</span>
+              <span>仓位 {{ formatPercent(row.effectivePositionRatio) }}</span>
+            </div>
+            <div class="mobile-position-actions">
+              <el-button size="small" v-hasPermi="['finance:stock-trade-plan:query']" @click="openTradePlan(row)">交易计划</el-button>
+              <el-button size="small" v-hasPermi="['finance:stock-position:update']" @click="openEdit(row)">编辑</el-button>
+              <el-button size="small" type="danger" plain v-hasPermi="['finance:stock-position:delete']" @click="handleDelete(row)">删除</el-button>
+            </div>
+          </article>
+          <div v-if="!displayPositionRows.length && !loading" class="mobile-empty">暂无持仓，可手工录入或导入 Excel</div>
+        </div>
       </el-tab-pane>
 
       <el-tab-pane label="已清仓" name="closed">
@@ -899,6 +938,7 @@ import {
   StockClosedPositionVO,
   StockPositionAssetSnapshotVO,
   StockPositionAccountVO,
+  StockPositionVO,
   StockPositionApi,
   StockPositionCreateVO,
   StockPositionUpdateVO,
@@ -912,6 +952,7 @@ import {
 import StockDetailDrawer from '../components/StockDetailDrawer.vue'
 import StockTradePlanDialog from '../components/StockTradePlanDialog.vue'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
+import { readOfflineSnapshot, saveOfflineSnapshot } from '../composables/useOfflineSnapshot'
 import StockAssetSnapshotDialog from './components/StockAssetSnapshotDialog.vue'
 import StockPortfolioImportDialog from './components/StockPortfolioImportDialog.vue'
 import StockPortfolioOverview from './components/StockPortfolioOverview.vue'
@@ -986,6 +1027,8 @@ const closedKeyword = ref('')
 const closedDateRange = ref<[string, string] | null>(null)
 const rows = ref<PositionRow[]>([])
 const closedRows = ref<StockClosedPositionVO[]>([])
+const offlineSnapshotAt = ref<number | null>(null)
+const POSITION_OFFLINE_KEY = 'position'
 const tracks = ref<StockTrackVO[]>([])
 const assetAccount = ref<StockPositionAccountVO | null>(null)
 const assetSnapshots = ref<StockPositionAssetSnapshotVO[]>([])
@@ -1081,6 +1124,21 @@ const showPositionColumn = (key: string) => {
   return (positionView.value === 'overview' ? overviewColumns : performanceColumns).has(key)
 }
 
+const applyPositionData = (
+  positionList: StockPositionVO[],
+  closedList: StockClosedPositionVO[],
+  trackList: StockTrackVO[],
+  account: StockPositionAccountVO | null
+) => {
+  tracks.value = trackList
+  closedRows.value = closedList
+  assetAccount.value = account
+  const trackMap = new Map(trackList.map((track) => [track.stockId, track]))
+  rows.value = positionList.map((position) =>
+    buildPositionRow(position, trackMap, account?.totalAsset ?? null)
+  )
+}
+
 const loadData = async () => {
   loading.value = true
   try {
@@ -1090,14 +1148,32 @@ const loadData = async () => {
       workspaceCache.load(),
       StockPositionApi.getAccount()
     ])
-    const trackList = workspaceData.tracks
-    tracks.value = trackList
-    closedRows.value = closedList
-    assetAccount.value = account
-    const trackMap = new Map(trackList.map((track) => [track.stockId, track]))
-    rows.value = positionList.map((position) =>
-      buildPositionRow(position, trackMap, account?.totalAsset ?? null)
-    )
+    applyPositionData(positionList, closedList, workspaceData.tracks, account)
+    offlineSnapshotAt.value = null
+    saveOfflineSnapshot(POSITION_OFFLINE_KEY, {
+      positionList,
+      closedList,
+      trackList: workspaceData.tracks,
+      account
+    })
+  } catch (error) {
+    const snapshot = readOfflineSnapshot<{
+      positionList: StockPositionVO[]
+      closedList: StockClosedPositionVO[]
+      trackList: StockTrackVO[]
+      account: StockPositionAccountVO | null
+    }>(POSITION_OFFLINE_KEY)
+    if (snapshot) {
+      applyPositionData(
+        snapshot.data.positionList || [],
+        snapshot.data.closedList || [],
+        snapshot.data.trackList || [],
+        snapshot.data.account ?? null
+      )
+      offlineSnapshotAt.value = snapshot.savedAt
+    } else {
+      throw error
+    }
   } finally {
     loading.value = false
   }
@@ -1555,6 +1631,76 @@ onMounted(loadData)
 
   .compact-summary section:first-child {
     border-top: 0;
+  }
+}
+
+.mobile-position-list {
+  display: none;
+}
+
+.mobile-position-card {
+  padding: 12px;
+  margin-bottom: 10px;
+  background: var(--finance-surface, var(--el-bg-color));
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+}
+
+.mobile-position-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mobile-position-head strong {
+  display: block;
+  font-size: 14px;
+}
+
+.mobile-position-value {
+  text-align: right;
+}
+
+.mobile-position-value strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-position-value span {
+  font-size: 12px;
+}
+
+.mobile-position-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 10px;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.mobile-position-actions {
+  display: flex;
+  margin-top: 10px;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.mobile-empty {
+  padding: 24px 0;
+  font-size: 13px;
+  color: var(--el-text-color-placeholder);
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .position-desktop-table {
+    display: none;
+  }
+
+  .mobile-position-list {
+    display: block;
   }
 }
 </style>

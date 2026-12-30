@@ -8,6 +8,9 @@ import { DimensionStockApi } from './dimension'
 import { NaturalQueryStockApi } from './natural-query'
 import { SharingStockApi } from './sharing'
 import { MessageStockApi } from './message'
+import { RiskStockApi } from './risk'
+import { DataQualityStockApi } from './data-quality'
+import { InvestmentAccountStockApi } from './investment-account'
 
 export * from './types'
 export * from './alert'
@@ -16,7 +19,10 @@ export * from './dimension'
 export * from './natural-query'
 export * from './sharing'
 export * from './message'
-export { WorkspaceStockApi, StatisticsStockApi, MarketStockApi, InformationStockApi, AlertStockApi, BriefingStockApi, DimensionStockApi, NaturalQueryStockApi, SharingStockApi, MessageStockApi }
+export * from './risk'
+export * from './data-quality'
+export * from './investment-account'
+export { WorkspaceStockApi, StatisticsStockApi, MarketStockApi, InformationStockApi, AlertStockApi, BriefingStockApi, DimensionStockApi, NaturalQueryStockApi, SharingStockApi, MessageStockApi, RiskStockApi, DataQualityStockApi, InvestmentAccountStockApi }
 
 /** 股票模块 API 聚合出口，保持原有按领域调用方式不变 */
 export const StockApi = {
@@ -29,5 +35,8 @@ export const StockApi = {
   ...DimensionStockApi,
   ...NaturalQueryStockApi,
   ...SharingStockApi,
-  ...MessageStockApi
+  ...MessageStockApi,
+  ...RiskStockApi,
+  ...DataQualityStockApi,
+  ...InvestmentAccountStockApi
 }

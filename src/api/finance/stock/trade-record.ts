@@ -92,5 +92,48 @@ export const StockTradeRecordApi = {
     request.put<boolean>({ url: '/finance/stock-trade-record/update', data }),
 
   delete: (id: number) =>
-    request.delete<boolean>({ url: '/finance/stock-trade-record/delete', params: { id } })
+    request.delete<boolean>({ url: '/finance/stock-trade-record/delete', params: { id } }),
+
+  reconcileBrokerCsv: (file: File) => {
+    const data = new FormData()
+    data.append('file', file)
+    return request.post<StockTradeReconcileVO>({
+      url: '/finance/stock-trade-reconcile/broker-csv',
+      data,
+      headersType: 'multipart/form-data',
+      timeout: 120_000
+    })
+  }
+}
+
+export interface StockTradeReconcileItemVO {
+  localTradeRecordId: number | null
+  status: 'MATCHED' | 'AMOUNT_DIFF' | 'BROKER_ONLY' | 'LOCAL_ONLY' | 'DUPLICATE'
+  code: string | null
+  name: string | null
+  tradeDate: string | null
+  tradeType: string | null
+  brokerPrice: number | null
+  localPrice: number | null
+  priceDiff: number | null
+  brokerQuantity: number | null
+  localQuantity: number | null
+  brokerAmount: number | null
+  localAmount: number | null
+  amountDiff: number | null
+  brokerFee: number | null
+  localFee: number | null
+  feeDiff: number | null
+  message: string | null
+}
+
+export interface StockTradeReconcileVO {
+  brokerCount: number
+  localCount: number
+  matchedCount: number
+  amountDiffCount: number
+  brokerOnlyCount: number
+  localOnlyCount: number
+  duplicateCount: number
+  items: StockTradeReconcileItemVO[]
 }

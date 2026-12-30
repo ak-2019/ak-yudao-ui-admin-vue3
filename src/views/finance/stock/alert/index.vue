@@ -30,6 +30,14 @@
       </template>
     </StockPageHeader>
 
+    <el-alert
+      v-if="offlineSnapshotAt"
+      type="warning"
+      :closable="false"
+      show-icon
+      :title="`当前展示离线快照（保存于 ${formatTime(offlineSnapshotAt)}），联网后可刷新最新预警`"
+    />
+
     <el-card shadow="never">
       <div class="finance-toolbar">
         <span class="finance-section-title">预警规则</span>
@@ -38,39 +46,66 @@
           <Icon icon="ep:refresh" />刷新
         </el-button>
       </div>
-      <el-table v-loading="loading" :data="rules" stripe empty-text="暂无预警规则">
-        <el-table-column label="股票" min-width="180">
-          <template #default="{ row }">
-            <strong>{{ row.name || '--' }}</strong>
-            <span class="muted-text">{{ row.code || '--' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="ruleTypeLabel" label="预警类型" min-width="150" />
-        <el-table-column label="阈值" width="120" align="right">
-          <template #default="{ row }">
-            {{ row.thresholdValue == null ? '按计划/日期' : row.thresholdValue }}
-          </template>
-        </el-table-column>
-        <el-table-column label="启用" width="90" align="center">
-          <template #default="{ row }">
+      <div class="desktop-table">
+        <el-table v-loading="loading" :data="rules" stripe empty-text="暂无预警规则">
+          <el-table-column label="股票" min-width="180">
+            <template #default="{ row }">
+              <strong>{{ row.name || '--' }}</strong>
+              <span class="muted-text">{{ row.code || '--' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="ruleTypeLabel" label="预警类型" min-width="150" />
+          <el-table-column label="阈值" width="120" align="right">
+            <template #default="{ row }">
+              {{ row.thresholdValue == null ? '按计划/日期' : row.thresholdValue }}
+            </template>
+          </el-table-column>
+          <el-table-column label="启用" width="90" align="center">
+            <template #default="{ row }">
+              <el-switch
+                :model-value="row.enabled"
+                :disabled="!canUpdate"
+                @change="(value) => handleToggle(row, Boolean(value))"
+              />
+            </template>
+          </el-table-column>
+          <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
+          <el-table-column label="最近触发" min-width="150">
+            <template #default="{ row }">{{ formatTime(row.lastTriggeredTime) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="150" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+              <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <div v-loading="loading" class="mobile-card-list">
+        <article v-for="row in rules" :key="row.id" class="mobile-card">
+          <div class="mobile-card__head">
+            <div>
+              <strong>{{ row.name || '--' }}</strong>
+              <span class="muted-text">{{ row.code || '--' }} · {{ row.ruleTypeLabel }}</span>
+            </div>
             <el-switch
               :model-value="row.enabled"
               :disabled="!canUpdate"
               @change="(value) => handleToggle(row, Boolean(value))"
             />
-          </template>
-        </el-table-column>
-        <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
-        <el-table-column label="最近触发" min-width="150">
-          <template #default="{ row }">{{ formatTime(row.lastTriggeredTime) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+          </div>
+          <div class="mobile-card__meta">
+            <span>阈值：{{ row.thresholdValue == null ? '按计划/日期' : row.thresholdValue }}</span>
+            <span>最近触发：{{ formatTime(row.lastTriggeredTime) }}</span>
+            <span v-if="row.note">备注：{{ row.note }}</span>
+          </div>
+          <div class="mobile-card__actions">
+            <el-button size="small" @click="openEdit(row)">编辑</el-button>
+            <el-button size="small" type="danger" plain @click="handleDelete(row)">删除</el-button>
+          </div>
+        </article>
+        <div v-if="!rules.length && !loading" class="mobile-empty">暂无预警规则</div>
+      </div>
     </el-card>
 
     <el-card shadow="never">
@@ -90,9 +125,57 @@
           全部已读
         </el-button>
       </div>
-      <el-table v-loading="eventLoading" :data="events" stripe empty-text="暂无预警记录">
-        <el-table-column label="状态" width="90" align="center">
-          <template #default="{ row }">
+      <div class="desktop-table">
+        <el-table v-loading="eventLoading" :data="events" stripe empty-text="暂无预警记录">
+          <el-table-column label="状态" width="90" align="center">
+            <template #default="{ row }">
+              <el-tag
+                size="small"
+                effect="plain"
+                :type="row.status === 'UNREAD' ? 'danger' : row.status === 'READ' ? 'info' : 'success'"
+              >
+                {{ eventStatusLabel(row.status) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="股票" min-width="150">
+            <template #default="{ row }">
+              <strong>{{ row.name || '--' }}</strong>
+              <span class="muted-text">{{ row.code || '--' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="title" label="标题" min-width="140" />
+          <el-table-column prop="message" label="说明" min-width="280" show-overflow-tooltip />
+          <el-table-column prop="triggerDate" label="触发日期" width="120" />
+          <el-table-column label="操作" width="180" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.status === 'UNREAD'"
+                link
+                type="primary"
+                @click="markRead(row)"
+              >
+                标记已读
+              </el-button>
+              <el-button
+                v-if="row.status !== 'CLOSED'"
+                link
+                type="info"
+                @click="closeEvent(row)"
+              >
+                关闭
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <div v-loading="eventLoading" class="mobile-card-list">
+        <article v-for="row in events" :key="row.id" class="mobile-card">
+          <div class="mobile-card__head">
+            <div>
+              <strong>{{ row.title }}</strong>
+              <span class="muted-text">{{ row.name || '--' }} {{ row.code || '--' }} · {{ row.triggerDate }}</span>
+            </div>
             <el-tag
               size="small"
               effect="plain"
@@ -100,38 +183,15 @@
             >
               {{ eventStatusLabel(row.status) }}
             </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="股票" min-width="150">
-          <template #default="{ row }">
-            <strong>{{ row.name || '--' }}</strong>
-            <span class="muted-text">{{ row.code || '--' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="title" label="标题" min-width="140" />
-        <el-table-column prop="message" label="说明" min-width="280" show-overflow-tooltip />
-        <el-table-column prop="triggerDate" label="触发日期" width="120" />
-        <el-table-column label="操作" width="180" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              v-if="row.status === 'UNREAD'"
-              link
-              type="primary"
-              @click="markRead(row)"
-            >
-              标记已读
-            </el-button>
-            <el-button
-              v-if="row.status !== 'CLOSED'"
-              link
-              type="info"
-              @click="closeEvent(row)"
-            >
-              关闭
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+          </div>
+          <p class="mobile-card__message">{{ row.message }}</p>
+          <div class="mobile-card__actions">
+            <el-button v-if="row.status === 'UNREAD'" size="small" type="primary" @click="markRead(row)">标记已读</el-button>
+            <el-button v-if="row.status !== 'CLOSED'" size="small" @click="closeEvent(row)">关闭</el-button>
+          </div>
+        </article>
+        <div v-if="!events.length && !eventLoading" class="mobile-empty">暂无预警记录</div>
+      </div>
     </el-card>
 
     <el-dialog v-model="ruleDialogVisible" title="预警规则" width="min(520px, calc(100vw - 24px))">
@@ -194,6 +254,7 @@ import { checkPermi } from '@/utils/permission'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
 import StockPageHeader from '../components/StockPageHeader.vue'
 import { formatDateTime } from '../utils/format'
+import { readOfflineSnapshot, saveOfflineSnapshot } from '../composables/useOfflineSnapshot'
 
 defineOptions({ name: 'FinanceStockAlert' })
 
@@ -210,6 +271,8 @@ const message = useMessage()
 const canUpdate = checkPermi(['finance:stock-alert:update'])
 const loading = ref(false)
 const eventLoading = ref(false)
+const offlineSnapshotAt = ref<number | null>(null)
+const OFFLINE_KEY = 'alert'
 const evaluating = ref(false)
 const submitting = ref(false)
 const rules = ref<StockAlertRuleVO[]>([])
@@ -263,14 +326,40 @@ const formRules: FormRules<RuleForm> = {
   ]
 }
 
-const formatTime = (value?: string | null) => (value ? formatDateTime(value, 'YYYY-MM-DD HH:mm') : '--')
+const formatTime = (value?: string | number | null) => (value ? formatDateTime(value, 'YYYY-MM-DD HH:mm') : '--')
 const eventStatusLabel = (status: string) =>
   status === 'UNREAD' ? '未读' : status === 'READ' ? '已读' : '已关闭'
+
+const persistSnapshot = () => {
+  saveOfflineSnapshot(OFFLINE_KEY, {
+    rules: rules.value,
+    events: events.value,
+    unreadCount: unreadCount.value
+  })
+}
+
+const applyOfflineSnapshot = () => {
+  const snapshot = readOfflineSnapshot<{
+    rules: StockAlertRuleVO[]
+    events: StockAlertEventVO[]
+    unreadCount: number
+  }>(OFFLINE_KEY)
+  if (!snapshot) return false
+  rules.value = snapshot.data.rules || []
+  events.value = snapshot.data.events || []
+  unreadCount.value = snapshot.data.unreadCount || 0
+  offlineSnapshotAt.value = snapshot.savedAt
+  return true
+}
 
 const loadRules = async () => {
   loading.value = true
   try {
     rules.value = await AlertStockApi.getRuleList()
+    offlineSnapshotAt.value = null
+    persistSnapshot()
+  } catch {
+    applyOfflineSnapshot()
   } finally {
     loading.value = false
   }
@@ -285,6 +374,10 @@ const loadEvents = async () => {
     ])
     events.value = list
     unreadCount.value = count
+    offlineSnapshotAt.value = null
+    persistSnapshot()
+  } catch {
+    applyOfflineSnapshot()
   } finally {
     eventLoading.value = false
   }
@@ -420,5 +513,69 @@ onMounted(reload)
   font-size: 15px;
   font-weight: 600;
   color: var(--el-text-color-primary);
+}
+
+.mobile-card-list {
+  display: none;
+}
+
+.mobile-card {
+  padding: 12px;
+  margin-bottom: 10px;
+  background: var(--finance-surface, var(--el-bg-color));
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+}
+
+.mobile-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mobile-card__head strong {
+  display: block;
+  font-size: 14px;
+}
+
+.mobile-card__meta {
+  display: flex;
+  margin-top: 8px;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.mobile-card__message {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.mobile-card__actions {
+  display: flex;
+  margin-top: 10px;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mobile-empty {
+  padding: 24px 0;
+  font-size: 13px;
+  color: var(--el-text-color-placeholder);
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .desktop-table {
+    display: none;
+  }
+
+  .mobile-card-list {
+    display: block;
+  }
 }
 </style>

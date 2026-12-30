@@ -22,7 +22,11 @@
       </button>
     </nav>
     <div class="stock-workspace-nav__context">
-      <span>{{ activeItem.description }}</span>
+      <span v-if="online">{{ activeItem.description }}</span>
+      <el-tag v-else type="warning" effect="plain" size="small">离线快照模式</el-tag>
+      <el-button v-if="canInstall" link type="primary" @click="installPwa">
+        <Icon icon="ep:download" />安装应用
+      </el-button>
       <el-button link type="primary" @click="queryVisible = true">
         <Icon icon="ep:chat-dot-round" />智能查询
       </el-button>
@@ -45,6 +49,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessageStockApi } from '@/api/finance/stock'
+import { useOnlineStatus, usePwaInstall } from '../composables/useOfflineSnapshot'
 import StockNaturalQueryDialog from './StockNaturalQueryDialog.vue'
 
 type WorkspaceKey =
@@ -56,6 +61,9 @@ type WorkspaceKey =
   | 'briefing'
   | 'sharing'
   | 'message'
+  | 'risk'
+  | 'dataQuality'
+  | 'investmentAccount'
 
 interface WorkspaceItem {
   key: WorkspaceKey
@@ -94,6 +102,30 @@ const items: WorkspaceItem[] = [
     path: '/finance/stock-statistics',
     description: '观察每日成功率、累计能力、基准和账户净值',
     match: ['/finance/stock-statistics']
+  },
+  {
+    key: 'risk',
+    label: '风险看板',
+    icon: 'ep:warning',
+    path: '/finance/stock-risk',
+    description: '检查集中度、回撤、预警与计划执行等组合风险',
+    match: ['/finance/stock-risk']
+  },
+  {
+    key: 'dataQuality',
+    label: '数据质量',
+    icon: 'ep:data-board',
+    path: '/finance/stock-data-quality',
+    description: '检查行情缺口、OHLC 异常、复权口径与多源价格偏差',
+    match: ['/finance/stock-data-quality']
+  },
+  {
+    key: 'investmentAccount',
+    label: '投资账户',
+    icon: 'ep:wallet',
+    path: '/finance/stock-investment-account',
+    description: '管理多个投资账户档案、资产记录与收益率目标进度',
+    match: ['/finance/stock-investment-account']
   },
   {
     key: 'ai',
@@ -138,6 +170,8 @@ const items: WorkspaceItem[] = [
 ]
 
 const unreadCount = ref(0)
+const { online } = useOnlineStatus()
+const { canInstall, install: installPwa } = usePwaInstall()
 
 const refreshUnreadCount = async () => {
   try {

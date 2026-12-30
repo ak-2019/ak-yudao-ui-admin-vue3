@@ -46,7 +46,10 @@
             </el-table-column>
             <el-table-column label="标题" min-width="180">
               <template #default="{ row }">
-                <strong>{{ row.title || defaultLinkTitle(row) }}</strong>
+                <div class="link-title-line">
+                  <strong>{{ row.title || defaultLinkTitle(row) }}</strong>
+                  <el-tag v-if="row.passwordProtected" size="small" effect="plain">需密码</el-tag>
+                </div>
                 <span class="muted-text">{{ row.remark || '--' }}</span>
               </template>
             </el-table-column>
@@ -70,11 +73,12 @@
             <el-table-column label="过期时间" min-width="150">
               <template #default="{ row }">{{ row.expireTime ? formatTime(row.expireTime) : '长期有效' }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="170" fixed="right">
+            <el-table-column label="操作" width="230" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" :disabled="!linkAvailable(row)" @click="copyLink(row)">
                   复制链接
                 </el-button>
+                <el-button link type="primary" @click="openAccessLog(row)">访问日志</el-button>
                 <el-button
                   v-if="row.enabled"
                   v-hasPermi="['finance:stock-share:create']"
@@ -207,6 +211,9 @@
               <Icon icon="ep:search" class="mr-5px" />查询
             </el-button>
             <span class="finance-toolbar__spacer"></span>
+            <el-button :loading="auditExporting" @click="exportAuditLogs">
+              <Icon icon="ep:download" class="mr-5px" />导出审计
+            </el-button>
             <span class="muted-text">共 {{ auditTotal }} 条记录</span>
           </div>
           <el-table v-loading="auditLoading" :data="auditLogs" stripe empty-text="暂无审计记录">
@@ -270,6 +277,15 @@
             class="!w-full"
           />
         </el-form-item>
+        <el-form-item label="访问密码（可选）">
+          <el-input
+            v-model="linkForm.password"
+            maxlength="32"
+            show-password
+            clearable
+            placeholder="4-32 位字母或数字，留空表示无需密码"
+          />
+        </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="linkForm.remark" type="textarea" :rows="2" maxlength="500" />
         </el-form-item>
@@ -314,6 +330,42 @@
         <el-button @click="memberDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="submitMember">保存</el-button>
       </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="accessLogVisible"
+      :title="`访问日志 · ${accessLogTitle}`"
+      width="min(820px, calc(100vw - 24px))"
+    >
+      <el-table v-loading="accessLogLoading" :data="accessLogs" size="small" border empty-text="暂无访问记录">
+        <el-table-column label="时间" width="150">
+          <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
+        </el-table-column>
+        <el-table-column label="结果" width="90">
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain" :type="row.success ? 'success' : 'danger'">
+              {{ row.success ? '成功' : '失败' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="访问者" width="120">
+          <template #default="{ row }">{{ row.visitorUserId ?? '匿名' }}</template>
+        </el-table-column>
+        <el-table-column prop="ip" label="IP" width="130" show-overflow-tooltip />
+        <el-table-column prop="reason" label="说明" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="userAgent" label="User-Agent" min-width="180" show-overflow-tooltip />
+      </el-table>
+      <div class="pagination-wrap">
+        <el-pagination
+          v-model:current-page="accessLogQuery.pageNo"
+          v-model:page-size="accessLogQuery.pageSize"
+          :total="accessLogTotal"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next"
+          @current-change="loadAccessLogs"
+          @size-change="loadAccessLogs"
+        />
+      </div>
     </el-dialog>
 
     <el-drawer v-model="sharedDrawerVisible" :title="sharedDrawerTitle" size="min(760px, 100vw)">
@@ -391,6 +443,8 @@ import type {
   StockAuditLogPageParams,
   StockAuditLogVO,
   StockBriefingVO,
+  StockShareAccessLogPageParams,
+  StockShareAccessLogVO,
   StockShareLinkCreateVO,
   StockShareLinkVO,
   StockSharePortfolioVO,
@@ -401,6 +455,8 @@ import type {
   StockSharingScope
 } from '@/api/finance/stock'
 import { checkPermi } from '@/utils/permission'
+import dayjs from 'dayjs'
+import download from '@/utils/download'
 import StockPageHeader from '../components/StockPageHeader.vue'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
 import {
@@ -496,8 +552,9 @@ const linkForm = reactive<{
   targetId?: number
   title: string
   expireTime: string
+  password: string
   remark: string
-}>({ shareType: 'PORTFOLIO', title: '', expireTime: '', remark: '' })
+}>({ shareType: 'PORTFOLIO', title: '', expireTime: '', password: '', remark: '' })
 
 const memberDialogVisible = ref(false)
 const memberForm = reactive<{
@@ -507,6 +564,14 @@ const memberForm = reactive<{
   enabled: boolean
   remark: string
 }>({ scope: 'PORTFOLIO', enabled: true, remark: '' })
+
+const auditExporting = ref(false)
+const accessLogVisible = ref(false)
+const accessLogLoading = ref(false)
+const accessLogTitle = ref('')
+const accessLogs = ref<StockShareAccessLogVO[]>([])
+const accessLogTotal = ref(0)
+const accessLogQuery = reactive<StockShareAccessLogPageParams>({ pageNo: 1, pageSize: 20 })
 
 const sharedDrawerVisible = ref(false)
 const sharedDrawerTitle = ref('共享内容')
@@ -583,6 +648,7 @@ const openLinkCreate = async () => {
   linkForm.targetId = undefined
   linkForm.title = ''
   linkForm.expireTime = ''
+  linkForm.password = ''
   linkForm.remark = ''
   linkDialogVisible.value = true
   if (!briefings.value.length) {
@@ -609,6 +675,7 @@ const submitLink = async () => {
     targetId: linkForm.shareType === 'BRIEFING' ? linkForm.targetId : null,
     title: linkForm.title.trim() || undefined,
     expireTime: linkForm.expireTime || null,
+    password: linkForm.password.trim() || undefined,
     remark: linkForm.remark.trim() || undefined
   }
   submitting.value = true
@@ -758,6 +825,65 @@ const openSharedRules = async (row: StockSharedOwnerVO) => {
   }
 }
 
+const loadAccessLogs = async () => {
+  accessLogLoading.value = true
+  try {
+    const page = await SharingStockApi.getAccessLogPage({ ...accessLogQuery })
+    accessLogs.value = page.list
+    accessLogTotal.value = page.total
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    accessLogLoading.value = false
+  }
+}
+
+const openAccessLog = (row: StockShareLinkVO) => {
+  accessLogTitle.value = row.title || defaultLinkTitle(row)
+  accessLogQuery.pageNo = 1
+  accessLogQuery.shareLinkId = row.id
+  accessLogs.value = []
+  accessLogTotal.value = 0
+  accessLogVisible.value = true
+  loadAccessLogs()
+}
+
+const exportAuditLogs = async () => {
+  if (auditExporting.value) return
+  auditExporting.value = true
+  try {
+    const rows = await SharingStockApi.exportAuditLogs({
+      ...auditQuery,
+      beginTime: auditRange.value?.[0] ? `${auditRange.value[0]} 00:00:00` : undefined,
+      endTime: auditRange.value?.[1] ? `${auditRange.value[1]} 23:59:59` : undefined
+    })
+    const header = ['时间', '操作', '对象', '对象编号', '摘要', '明细']
+    const lines = [header]
+      .concat(
+        rows.map((item) => [
+          formatTime(item.createTime),
+          actionLabel(item.action),
+          targetLabel(item.targetType),
+          item.targetId == null ? '' : String(item.targetId),
+          item.summary,
+          item.detail || ''
+        ])
+      )
+      .map((cells) => cells.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+      .join('\r\n')
+    const fileName = `股票审计日志-${dayjs().format('YYYYMMDD-HHmmss')}.csv`
+    download.file(
+      new Blob([`\ufeff${lines}`], { type: 'text/csv;charset=utf-8' }),
+      fileName,
+      'text/csv;charset=utf-8'
+    )
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    auditExporting.value = false
+  }
+}
+
 onMounted(() => {
   loadLinks()
   loadMembers()
@@ -774,6 +900,12 @@ onMounted(() => {
   display: block;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.link-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .audit-toolbar {

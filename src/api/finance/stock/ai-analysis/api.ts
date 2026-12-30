@@ -7,7 +7,8 @@ import type {
   StockSystemAnalysisVO,
   StockAiAnalysisSessionVO,
   StockAiAnalysisHistoryVO,
-  StockAiCapabilityTrendVO
+  StockAiCapabilityTrendVO,
+  StockAiUsageVO
 } from './types'
 
 export const StockAiAnalysisApi = {
@@ -50,5 +51,11 @@ export const StockAiAnalysisApi = {
   getSession: (conversationId: number) =>
     request.get<StockAiAnalysisSessionVO>({
       url: `/finance/stock-ai-analysis/session/${conversationId}`
+    }),
+
+  getUsageSummary: (days = 30) =>
+    request.get<StockAiUsageVO>({
+      url: '/finance/stock-ai-usage/summary',
+      params: { days }
     })
 }

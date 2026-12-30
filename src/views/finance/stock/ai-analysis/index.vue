@@ -25,6 +25,12 @@
         >
           <Icon icon="ep:memo" class="mr-5px" />交易计划
         </el-button>
+        <el-button
+          v-hasPermi="['finance:stock-ai-analysis:query']"
+          @click="openUsage"
+        >
+          <Icon icon="ep:histogram" class="mr-5px" />AI 用量
+        </el-button>
         <el-dropdown trigger="click">
           <el-button circle title="AI 配置">
             <Icon icon="ep:setting" />
@@ -526,6 +532,45 @@
     </section>
 
     <StockTradePlanDialog ref="tradePlanDialogRef" @saved="handleTradePlanSaved" />
+
+    <el-dialog v-model="usageVisible" title="AI 用量与失败概览" width="min(760px, calc(100vw - 24px))">
+      <div class="usage-toolbar">
+        <el-radio-group v-model="usageDays" size="small" @change="loadUsage">
+          <el-radio-button :value="7">近 7 天</el-radio-button>
+          <el-radio-button :value="30">近 30 天</el-radio-button>
+          <el-radio-button :value="90">近 90 天</el-radio-button>
+        </el-radio-group>
+        <el-button size="small" :loading="usageLoading" @click="loadUsage">刷新</el-button>
+      </div>
+      <div v-if="usage" class="usage-grid">
+        <div><span>请求次数</span><strong>{{ usage.requestCount }}</strong></div>
+        <div><span>成功率</span><strong>{{ usage.successRate == null ? '--' : `${usage.successRate}%` }}</strong></div>
+        <div><span>失败 / 取消</span><strong>{{ usage.failCount }} / {{ usage.cancelCount }}</strong></div>
+        <div><span>合计 Token</span><strong>{{ formatToken(usage.totalTokens) }}</strong></div>
+        <div><span>输入 Token</span><strong>{{ formatToken(usage.inputTokens) }}</strong></div>
+        <div><span>输出 Token</span><strong>{{ formatToken(usage.outputTokens) }}</strong></div>
+      </div>
+      <el-table :data="usage?.recent || []" size="small" border empty-text="暂无 AI 调用记录">
+        <el-table-column label="时间" width="150">
+          <template #default="{ row }">{{ formatHistoryTime(row.beginTime) }}</template>
+        </el-table-column>
+        <el-table-column prop="model" label="模型" min-width="130" show-overflow-tooltip />
+        <el-table-column label="状态" width="80">
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain" :type="row.status === 20 ? 'success' : 'danger'">
+              {{ row.status === 20 ? '成功' : '失败' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="耗时" width="90" align="right">
+          <template #default="{ row }">{{ row.duration == null ? '--' : `${row.duration}ms` }}</template>
+        </el-table-column>
+        <el-table-column label="Token" width="100" align="right">
+          <template #default="{ row }">{{ formatToken(row.totalTokens) }}</template>
+        </el-table-column>
+        <el-table-column prop="errorMessage" label="错误" min-width="160" show-overflow-tooltip />
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -539,7 +584,8 @@ import {
   type StockAiAnalysisPeriod,
   type StockAiAnalysisScope,
   type StockAiAnalysisSessionVO,
-  type StockSystemAnalysisVO
+  type StockSystemAnalysisVO,
+  type StockAiUsageVO
 } from '@/api/finance/stock/ai-analysis'
 import { defineAsyncComponent } from 'vue'
 import MarkdownView from '@/components/markdown-view/markdown-view.vue'
@@ -612,6 +658,29 @@ defineOptions({ name: 'FinanceStockAiAnalysis' })
 
 const router = useRouter()
 const message = useMessage()
+const usageVisible = ref(false)
+const usageLoading = ref(false)
+const usageDays = ref(30)
+const usage = ref<StockAiUsageVO>()
+
+const formatToken = (value?: number | null) =>
+  value == null ? '--' : Number(value).toLocaleString('zh-CN')
+
+const loadUsage = async () => {
+  usageLoading.value = true
+  try {
+    usage.value = await StockAiAnalysisApi.getUsageSummary(usageDays.value)
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    usageLoading.value = false
+  }
+}
+
+const openUsage = () => {
+  usageVisible.value = true
+  loadUsage()
+}
 const { copy } = useClipboard({ legacy: true })
 
 
@@ -2816,6 +2885,45 @@ h2 {
 
   .control-label {
     flex: none;
+  }
+}
+
+.usage-toolbar {
+  display: flex;
+  margin-bottom: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.usage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.usage-grid > div {
+  padding: 10px 12px;
+  background: var(--el-fill-color-light);
+  border-radius: 8px;
+}
+
+.usage-grid span {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.usage-grid strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 560px) {
+  .usage-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

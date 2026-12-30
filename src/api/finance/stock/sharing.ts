@@ -12,6 +12,7 @@ export interface StockShareLinkVO {
   targetId: number | null
   title: string | null
   token: string
+  passwordProtected?: boolean
   expireTime: string | null
   enabled: boolean
   viewCount: number
@@ -26,6 +27,7 @@ export interface StockShareLinkCreateVO {
   targetId?: number | null
   title?: string
   expireTime?: string | null
+  password?: string
   remark?: string
 }
 
@@ -108,6 +110,25 @@ export interface StockSharedOwnerVO {
   updateTime: string
 }
 
+export interface StockShareAccessLogVO {
+  id: number
+  shareLinkId: number
+  visitorUserId: number | null
+  success: boolean
+  passwordRequired: boolean
+  passwordPassed: boolean
+  ip: string | null
+  userAgent: string | null
+  reason: string | null
+  createTime: string
+}
+
+export interface StockShareAccessLogPageParams {
+  pageNo: number
+  pageSize: number
+  shareLinkId?: number
+}
+
 export interface StockAuditLogVO {
   id: number
   userId: number
@@ -138,8 +159,18 @@ export const SharingStockApi = {
   revokeShareLink: (id: number) =>
     request.post<boolean>({ url: '/finance/stock-share/link/revoke', params: { id } }),
 
-  getPublicShareContent: (token: string) =>
-    request.get<StockShareContentVO>({ url: '/finance/stock-share/public', params: { token } }),
+  getPublicShareContent: (token: string, password?: string) =>
+    request.get<StockShareContentVO>({
+      url: '/finance/stock-share/public',
+      params: { token, password: password || undefined },
+      silent: true
+    }),
+
+  getAccessLogPage: (params: StockShareAccessLogPageParams) =>
+    request.get<PagedResult<StockShareAccessLogVO>>({
+      url: '/finance/stock-share/access-log/page',
+      params
+    }),
 
   createMember: (data: StockSharingMemberSaveVO) =>
     request.post<number>({ url: '/finance/stock-sharing/member/create', data }),
@@ -165,5 +196,8 @@ export const SharingStockApi = {
     request.get<StockReviewRuleVO[]>({ url: `/finance/stock-sharing/rules/${ownerUserId}` }),
 
   getAuditLogPage: (params: StockAuditLogPageParams) =>
-    request.get<PagedResult<StockAuditLogVO>>({ url: '/finance/stock-audit-log/page', params })
+    request.get<PagedResult<StockAuditLogVO>>({ url: '/finance/stock-audit-log/page', params }),
+
+  exportAuditLogs: (params: StockAuditLogPageParams) =>
+    request.get<StockAuditLogVO[]>({ url: '/finance/stock-audit-log/export', params })
 }

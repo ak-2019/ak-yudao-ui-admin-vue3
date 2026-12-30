@@ -471,3 +471,32 @@ export interface StockAiCapabilityTrendVO {
   repeatedErrors: StockAiBehaviorPatternVO[]
   positiveBehaviors: StockAiBehaviorPatternVO[]
 }
+
+export interface StockAiUsageRecordVO {
+  requestId: string
+  bizId: number | null
+  platform: string | null
+  model: string | null
+  status: number
+  errorMessage: string | null
+  duration: number | null
+  inputTokens: number | null
+  outputTokens: number | null
+  totalTokens: number | null
+  beginTime: string | null
+}
+
+export interface StockAiUsageVO {
+  days: number
+  requestCount: number
+  successCount: number
+  failCount: number
+  cancelCount: number
+  inputTokens: number | null
+  outputTokens: number | null
+  totalTokens: number | null
+  knownUsageCount: number
+  unknownUsageCount: number
+  successRate: number | null
+  recent: StockAiUsageRecordVO[]
+}

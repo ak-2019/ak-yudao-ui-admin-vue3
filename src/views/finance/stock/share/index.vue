@@ -11,7 +11,24 @@
     </header>
 
     <main class="public-share-main">
-      <div v-if="loading" class="share-state" role="status">
+      <section v-if="needPassword && !content" class="share-card password-card">
+        <span class="eyebrow">只读分享 · 需要验证</span>
+        <h2>该分享链接已设置访问密码</h2>
+        <p>请输入分享人提供的访问密码后查看内容</p>
+        <div class="password-row">
+          <el-input
+            v-model="passwordInput"
+            type="password"
+            show-password
+            maxlength="32"
+            placeholder="请输入访问密码"
+            @keyup.enter="load"
+          />
+          <el-button type="primary" :loading="loading" @click="load">验证访问</el-button>
+        </div>
+        <span v-if="errorMessage" class="password-error">{{ errorMessage }}</span>
+      </section>
+      <div v-else-if="loading" class="share-state" role="status">
         <Icon icon="ep:loading" class="is-loading" />
         <span>正在加载分享内容…</span>
       </div>
@@ -149,6 +166,8 @@ const route = useRoute()
 const loading = ref(true)
 const errorMessage = ref('')
 const content = ref<StockShareContentVO>()
+const needPassword = ref(false)
+const passwordInput = ref('')
 
 const defaultTitle = computed(() =>
   content.value?.shareType === 'BRIEFING' ? '复盘简报' : '持仓组合'
@@ -204,10 +223,23 @@ const load = async () => {
   loading.value = true
   errorMessage.value = ''
   try {
-    content.value = await SharingStockApi.getPublicShareContent(token)
+    content.value = await SharingStockApi.getPublicShareContent(
+      token,
+      passwordInput.value.trim() || undefined
+    )
+    needPassword.value = false
+    errorMessage.value = ''
   } catch (error) {
-    const message = (error as { msg?: string })?.msg
-    errorMessage.value = message || '分享内容加载失败'
+    const message =
+      typeof error === 'string'
+        ? error
+        : (error as { message?: string })?.message || '分享内容加载失败'
+    if (message.includes('访问密码')) {
+      needPassword.value = true
+      errorMessage.value = message.includes('不正确') ? message : ''
+    } else {
+      errorMessage.value = message || '分享内容加载失败'
+    }
   } finally {
     loading.value = false
   }
@@ -398,6 +430,41 @@ onMounted(load)
   line-height: 1.8;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.password-card {
+  max-width: 520px;
+  margin: 40px auto;
+  text-align: center;
+}
+
+.password-card .eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+}
+
+.password-card h2 {
+  margin: 8px 0;
+  font-size: 18px;
+}
+
+.password-card p {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.password-row {
+  display: flex;
+  gap: 8px;
+}
+
+.password-error {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--el-color-danger);
 }
 
 @media (width <= 720px) {

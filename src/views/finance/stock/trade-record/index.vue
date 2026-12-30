@@ -48,6 +48,13 @@
       </el-button>
       <div class="toolbar-spacer"></div>
       <el-button
+        v-hasPermi="['finance:stock-trade-record:query']"
+        @click="reconcileDialogRef?.open()"
+      >
+        <Icon icon="ep:document-checked" class="mr-5px" />
+        账单对账
+      </el-button>
+      <el-button
         type="primary"
         v-hasPermi="['finance:stock-trade-record:create']"
         @click="openCreate"
@@ -348,6 +355,7 @@
     </template>
   </el-dialog>
   <StockTradePlanDialog ref="tradePlanDialogRef" />
+  <StockBrokerReconcileDialog ref="reconcileDialogRef" />
   </div>
 </template>
 
@@ -371,6 +379,7 @@ import {
 } from '@/api/finance/stock/trade-record'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
 import StockTradePlanDialog from '../components/StockTradePlanDialog.vue'
+import StockBrokerReconcileDialog from '../components/StockBrokerReconcileDialog.vue'
 
 defineOptions({ name: 'FinanceStockTradeRecord' })
 
@@ -409,6 +418,7 @@ const formMode = ref<'create' | 'update'>('create')
 const formRef = ref<FormInstance>()
 const formStockOptions = ref<StockSearchVO[]>([])
 const tradePlanDialogRef = ref<InstanceType<typeof StockTradePlanDialog>>()
+const reconcileDialogRef = ref<InstanceType<typeof StockBrokerReconcileDialog>>()
 const marketLabels: Record<FinanceMarket, string> = {
   SSE: '沪',
   SZSE: '深',
