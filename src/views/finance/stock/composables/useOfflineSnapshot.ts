@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useUserStore } from '@/store/modules/user'
 
 export interface OfflineSnapshot<T> {
   savedAt: number
@@ -7,10 +8,21 @@ export interface OfflineSnapshot<T> {
 
 const STORAGE_PREFIX = 'stock-offline-snapshot:'
 
+// 按当前登录用户隔离离线快照，避免同一浏览器切换账号后看到上一用户的数据
+const resolveStorageKey = (key: string): string => {
+  let userId: number | undefined
+  try {
+    userId = useUserStore().user?.id
+  } catch {
+    userId = undefined
+  }
+  return `${STORAGE_PREFIX}${userId ? userId : 'anonymous'}:${key}`
+}
+
 export const saveOfflineSnapshot = <T>(key: string, data: T): void => {
   try {
     localStorage.setItem(
-      `${STORAGE_PREFIX}${key}`,
+      resolveStorageKey(key),
       JSON.stringify({ savedAt: Date.now(), data } satisfies OfflineSnapshot<T>)
     )
   } catch {
@@ -20,7 +32,7 @@ export const saveOfflineSnapshot = <T>(key: string, data: T): void => {
 
 export const readOfflineSnapshot = <T>(key: string): OfflineSnapshot<T> | null => {
   try {
-    const raw = localStorage.getItem(`${STORAGE_PREFIX}${key}`)
+    const raw = localStorage.getItem(resolveStorageKey(key))
     if (!raw) return null
     const parsed = JSON.parse(raw) as OfflineSnapshot<T>
     if (!parsed || typeof parsed.savedAt !== 'number' || parsed.data === undefined) return null

@@ -1,6 +1,6 @@
 /* 投资工作台离线 Service Worker：缓存静态资源与最近的投资接口 GET 响应，弱网/离线时回退缓存 */
 const CACHE_NAME = 'stock-workspace-shell-v2'
-const DATA_CACHE_NAME = 'stock-workspace-api-v1'
+const DATA_CACHE_NAME = 'stock-workspace-api-v2'
 const MAX_API_CACHE_ENTRIES = 60
 const API_TIMEOUT_MS = 4000
 const PRECACHE_URLS = [
@@ -52,17 +52,36 @@ const fetchWithTimeout = (request, timeoutMs) => {
   return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer))
 }
 
+// 接口缓存按登录凭证隔离，避免同一浏览器切换账号后命中上一用户的缓存数据
+const hashToken = (value) => {
+  let hash = 2166136261
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(36)
+}
+
+const buildCacheRequest = (request) => {
+  const authorization = request.headers.get('Authorization') || request.headers.get('authorization')
+  if (!authorization) return request
+  const url = new URL(request.url)
+  url.searchParams.set('__sw_user', hashToken(authorization))
+  return new Request(url.href, { method: 'GET' })
+}
+
 const handleApiRequest = async (request) => {
   const cache = await caches.open(DATA_CACHE_NAME)
+  const cacheRequest = buildCacheRequest(request)
   try {
     const response = await fetchWithTimeout(request, API_TIMEOUT_MS)
     if (response && response.status === 200 && response.type === 'basic') {
       const copy = response.clone()
-      cache.put(request, copy).then(() => trimCache(DATA_CACHE_NAME, MAX_API_CACHE_ENTRIES))
+      cache.put(cacheRequest, copy).then(() => trimCache(DATA_CACHE_NAME, MAX_API_CACHE_ENTRIES))
     }
     return response
   } catch (error) {
-    const cached = await cache.match(request)
+    const cached = await cache.match(cacheRequest)
     if (cached) return cached
     throw error
   }
