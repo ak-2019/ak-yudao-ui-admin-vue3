@@ -56,7 +56,7 @@
         </el-radio-group>
         <span class="muted-text">本地共 {{ result.localCount }} 笔买卖成交参与比对</span>
       </div>
-      <el-table :data="filteredItems" size="small" border max-height="420" empty-text="没有需要对账的记录">
+      <el-table :data="filteredItems" size="small" border max-height="420" class="desktop-table" empty-text="没有需要对账的记录">
         <el-table-column label="状态" width="96" fixed="left">
           <template #default="{ row }">
             <el-tag size="small" effect="plain" :type="statusTagType(row.status)">
@@ -94,6 +94,41 @@
         </el-table-column>
         <el-table-column prop="message" label="说明" min-width="200" show-overflow-tooltip />
       </el-table>
+      <div class="mobile-card-list">
+        <div v-for="(row, index) in filteredItems" :key="index" class="reconcile-card">
+          <div class="reconcile-card__head">
+            <el-tag size="small" effect="plain" :type="statusTagType(row.status)">
+              {{ statusLabel(row.status) }}
+            </el-tag>
+            <strong>{{ row.name || row.code || '--' }}</strong>
+            <span class="muted-text">{{ row.tradeDate }}</span>
+          </div>
+          <div class="reconcile-card__grid">
+            <div>
+              <span>方向</span>
+              <strong>{{ row.tradeType === 'BUY' ? '买入' : row.tradeType === 'SELL' ? '卖出' : row.tradeType || '--' }}</strong>
+            </div>
+            <div>
+              <span>账单价 / 本地价</span>
+              <strong>{{ formatPrice(row.brokerPrice) }} / {{ formatPrice(row.localPrice) }}</strong>
+            </div>
+            <div>
+              <span>数量</span>
+              <strong>{{ formatQuantity(row.brokerQuantity ?? row.localQuantity) }}</strong>
+            </div>
+            <div>
+              <span>账单 / 本地金额</span>
+              <strong>{{ formatAmount(row.brokerAmount) }} / {{ formatAmount(row.localAmount) }}</strong>
+            </div>
+            <div>
+              <span>费用差异</span>
+              <strong>{{ formatSigned(row.feeDiff) }}</strong>
+            </div>
+          </div>
+          <div class="reconcile-card__msg">{{ row.message || '--' }}</div>
+        </div>
+        <el-empty v-if="!filteredItems.length" description="没有需要对账的记录" :image-size="60" />
+      </div>
     </template>
 
     <template #footer>
@@ -275,10 +310,70 @@ defineExpose({ open })
   color: var(--el-text-color-secondary);
 }
 
+.mobile-card-list {
+  display: none;
+}
+
+.reconcile-card {
+  padding: 10px 12px;
+  background: var(--finance-surface-muted, var(--el-fill-color-light));
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+}
+
+.reconcile-card + .reconcile-card {
+  margin-top: 8px;
+}
+
+.reconcile-card__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.reconcile-card__head .muted-text {
+  display: inline;
+  margin-left: auto;
+}
+
+.reconcile-card__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.reconcile-card__grid span {
+  display: block;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.reconcile-card__grid strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reconcile-card__msg {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
 @media (max-width: 720px) {
   .reconcile-toolbar {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .desktop-table {
+    display: none;
+  }
+
+  .mobile-card-list {
+    display: block;
   }
 }
 </style>

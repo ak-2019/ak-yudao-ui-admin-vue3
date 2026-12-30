@@ -244,7 +244,16 @@ const metricLabels: Record<string, string> = {
   'message.email.success': '邮件成功',
   'message.email.fail': '邮件失败',
   'message.wecom.success': '企微成功',
-  'message.wecom.fail': '企微失败'
+  'message.wecom.fail': '企微失败',
+  'event.reminder.runs': '事件提醒运行',
+  'event.reminder.sent': '事件提醒发送',
+  'event.import.rows': '事件导入条数',
+  'investPlan.reminder.runs': '定投提醒运行',
+  'investPlan.reminder.sent': '定投提醒发送',
+  'backup.export': '备份导出次数',
+  'backup.import': '备份导入次数',
+  'backup.import.rows': '备份导入条数',
+  'backup.auto.users': '自动备份用户数'
 }
 const metricLabel = (key: string) => metricLabels[key] || key
 

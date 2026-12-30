@@ -504,6 +504,44 @@
           </ul>
         </div>
       </div>
+      <el-divider />
+      <div class="backup-section">
+        <div class="backup-title">历史备份（保留最近 5 份，每日自动备份一次）</div>
+        <el-table v-loading="backupRecordsLoading" :data="backupRecords" size="small" border empty-text="暂无备份记录">
+          <el-table-column label="时间" width="150">
+            <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
+          </el-table-column>
+          <el-table-column label="方式" width="80">
+            <template #default="{ row }">
+              <el-tag size="small" effect="plain" :type="row.triggerType === 'AUTO' ? 'info' : 'primary'">
+                {{ row.triggerType === 'AUTO' ? '自动' : '手动' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="recordCount" label="记录数" width="80" align="right" />
+          <el-table-column label="操作" min-width="150">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="downloadBackupRecord(row)">下载</el-button>
+              <el-button
+                v-hasPermi="['finance:stock-share:create']"
+                link
+                type="primary"
+                @click="restoreBackupRecord(row)"
+              >
+                恢复
+              </el-button>
+              <el-button
+                v-hasPermi="['finance:stock-share:create']"
+                link
+                type="danger"
+                @click="deleteBackupRecord(row)"
+              >
+                删除
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </el-dialog>
   </div>
 </template>
@@ -513,6 +551,7 @@ import { BackupStockApi, BriefingStockApi, SharingStockApi } from '@/api/finance
 import type {
   StockBackupFilePayload,
   StockBackupImportRespVO,
+  StockBackupRecordVO,
   StockBackupStrategy
 } from '@/api/finance/stock'
 import type { StockReviewRuleVO } from '@/api/finance/stock/review-rule'
@@ -571,6 +610,8 @@ const backupInputRef = ref<HTMLInputElement>()
 const backupFileInfo = ref<{ fileName: string; payload: StockBackupFilePayload } | null>(null)
 const backupStrategy = ref<StockBackupStrategy>('MERGE')
 const backupResult = ref<StockBackupImportRespVO>()
+const backupRecords = ref<StockBackupRecordVO[]>([])
+const backupRecordsLoading = ref(false)
 const backupEntityLabels: Record<string, string> = {
   positions: '持仓',
   closedPositions: '清仓记录',
@@ -593,6 +634,56 @@ const openBackup = () => {
   backupStrategy.value = 'MERGE'
   backupVisible.value = true
   if (backupInputRef.value) backupInputRef.value.value = ''
+  loadBackupRecords()
+}
+
+const loadBackupRecords = async () => {
+  backupRecordsLoading.value = true
+  try {
+    backupRecords.value = await BackupStockApi.getRecordList()
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    backupRecordsLoading.value = false
+  }
+}
+
+const downloadBackupRecord = async (row: StockBackupRecordVO) => {
+  try {
+    const payload = await BackupStockApi.getRecordPayload(row.id)
+    download.file(
+      new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
+      row.fileName || `stock-backup-${row.id}.json`,
+      'application/json'
+    )
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  }
+}
+
+const restoreBackupRecord = async (row: StockBackupRecordVO) => {
+  try {
+    const payload = await BackupStockApi.getRecordPayload(row.id)
+    backupFileInfo.value = { fileName: row.fileName, payload }
+    backupResult.value = undefined
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  }
+}
+
+const deleteBackupRecord = async (row: StockBackupRecordVO) => {
+  try {
+    await message.confirm(`确定删除备份「${row.fileName}」吗？`)
+  } catch {
+    return
+  }
+  try {
+    await BackupStockApi.deleteRecord(row.id)
+    message.success('备份记录已删除')
+    await loadBackupRecords()
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  }
 }
 
 const exportBackup = async () => {
@@ -606,6 +697,7 @@ const exportBackup = async () => {
       'application/json'
     )
     message.success('备份已导出')
+    await loadBackupRecords()
   } catch {
     // 请求错误由 Axios 全局拦截器提示
   } finally {
@@ -650,6 +742,7 @@ const importBackup = async () => {
     )
     message.success(`导入完成，共 ${backupResult.value.totalImported} 条`)
     await reloadAll()
+    await loadBackupRecords()
   } catch {
     // 请求错误由 Axios 全局拦截器提示
   } finally {

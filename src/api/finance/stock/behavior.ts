@@ -14,6 +14,20 @@ export interface StockBehaviorMonthlyVO {
   realizedProfit: number
 }
 
+export interface StockBehaviorStockStatVO {
+  stockId: number | null
+  code: string | null
+  name: string | null
+  tradeCount: number
+  buyCount: number
+  sellCount: number
+  buyAmount: number | null
+  sellAmount: number | null
+  closedCount: number
+  realizedProfit: number | null
+  winRate: number | null
+}
+
 export interface StockBehaviorDiagnosisVO {
   code: string
   label: string
@@ -52,6 +66,7 @@ export interface StockBehaviorReportVO {
   dispositionFlag: boolean | null
   holdingPeriodBuckets: StockBehaviorBucketVO[]
   monthlyStats: StockBehaviorMonthlyVO[]
+  stockStats: StockBehaviorStockStatVO[]
   diagnoses: StockBehaviorDiagnosisVO[]
   suggestions: string[]
 }

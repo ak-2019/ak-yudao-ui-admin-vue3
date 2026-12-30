@@ -38,6 +38,7 @@
           <span class="muted-text">日历格显示筛选后的事件，最多展示 2 条</span>
         </div>
       </template>
+      <div class="calendar-scroll">
       <el-calendar v-model="calendarDate">
         <template #date-cell="{ data }">
           <div class="calendar-cell">
@@ -60,6 +61,7 @@
           </div>
         </template>
       </el-calendar>
+      </div>
     </el-card>
 
     <el-card shadow="never">
@@ -631,6 +633,10 @@ onMounted(load)
   width: 200px;
 }
 
+.calendar-scroll {
+  overflow-x: auto;
+}
+
 .events-page :deep(.el-calendar__body) {
   padding: 8px 0 0;
 }
@@ -797,6 +803,10 @@ onMounted(load)
 @media (max-width: 720px) {
   .desktop-table {
     display: none;
+  }
+
+  .events-page :deep(.el-calendar) {
+    min-width: 640px;
   }
 
   .mobile-card-list {

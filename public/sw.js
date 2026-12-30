@@ -1,5 +1,8 @@
-/* 投资工作台离线壳 Service Worker：仅缓存静态资源，不缓存任何后台 API 响应 */
-const CACHE_NAME = 'stock-workspace-shell-v1'
+/* 投资工作台离线 Service Worker：缓存静态资源与最近的投资接口 GET 响应，弱网/离线时回退缓存 */
+const CACHE_NAME = 'stock-workspace-shell-v2'
+const DATA_CACHE_NAME = 'stock-workspace-api-v1'
+const MAX_API_CACHE_ENTRIES = 60
+const API_TIMEOUT_MS = 4000
 const PRECACHE_URLS = [
   'index.html',
   'manifest.webmanifest',
@@ -9,6 +12,8 @@ const PRECACHE_URLS = [
 ]
 const resolveUrl = (path) => new URL(path, self.registration.scope).href
 const API_PATTERN = /\/(admin-api|app-api)\//
+// 仅缓存投资工作台相关只读接口，避免缓存无关后台数据
+const CACHEABLE_API_PATTERN = /\/admin-api\/finance\/stock/
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -24,18 +29,57 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME && key !== DATA_CACHE_NAME)
+            .map((key) => caches.delete(key))
+        )
       )
       .then(() => self.clients.claim())
   )
 })
+
+const trimCache = async (cacheName, maxEntries) => {
+  const cache = await caches.open(cacheName)
+  const keys = await cache.keys()
+  if (keys.length <= maxEntries) return
+  await Promise.all(keys.slice(0, keys.length - maxEntries).map((key) => cache.delete(key)))
+}
+
+const fetchWithTimeout = (request, timeoutMs) => {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer))
+}
+
+const handleApiRequest = async (request) => {
+  const cache = await caches.open(DATA_CACHE_NAME)
+  try {
+    const response = await fetchWithTimeout(request, API_TIMEOUT_MS)
+    if (response && response.status === 200 && response.type === 'basic') {
+      const copy = response.clone()
+      cache.put(request, copy).then(() => trimCache(DATA_CACHE_NAME, MAX_API_CACHE_ENTRIES))
+    }
+    return response
+  } catch (error) {
+    const cached = await cache.match(request)
+    if (cached) return cached
+    throw error
+  }
+}
 
 self.addEventListener('fetch', (event) => {
   const request = event.request
   if (request.method !== 'GET') return
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
-  if (API_PATTERN.test(url.pathname)) return
+
+  if (API_PATTERN.test(url.pathname)) {
+    if (CACHEABLE_API_PATTERN.test(url.pathname)) {
+      event.respondWith(handleApiRequest(request))
+    }
+    return
+  }
 
   if (request.mode === 'navigate') {
     event.respondWith(

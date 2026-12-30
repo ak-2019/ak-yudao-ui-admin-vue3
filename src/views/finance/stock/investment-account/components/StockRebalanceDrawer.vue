@@ -15,6 +15,9 @@
         <el-button size="small" :loading="loading" @click="loadAll">
           <Icon icon="ep:refresh" class="mr-4px" />刷新
         </el-button>
+        <el-button size="small" @click="copyRebalanceList">
+          <Icon icon="ep:copy-document" class="mr-4px" />复制调仓清单
+        </el-button>
       </div>
 
       <template v-if="viewMode === 'advice' && advice">
@@ -357,6 +360,50 @@ const loadAll = async () => {
     // 请求错误由 Axios 全局拦截器提示
   } finally {
     loading.value = false
+  }
+}
+
+const copyRebalanceList = async () => {
+  const data = advice.value
+  if (!data) return
+  const lines: string[] = []
+  lines.push(`【${data.accountName || '投资账户'}】再平衡调仓清单`)
+  if (data.positionAction && data.positionAction !== 'HOLD') {
+    lines.push(
+      `- 总仓位 ${formatPercent(data.positionRatio)}%（目标 ${formatPercent(data.targetPositionRatio)}），建议${data.positionAction === 'REDUCE' ? '减仓' : '加仓'}约 ${formatAmount(data.positionAdjustAmount)} 元`
+    )
+  }
+  ;(data.industryAdvices || [])
+    .filter((item) => item.action !== 'HOLD')
+    .forEach((item) => {
+      lines.push(
+        `- 行业「${item.industry}」${item.action === 'REDUCE' ? '减仓' : '加仓'}约 ${formatAmount(item.suggestedAmount)} 元：${item.reason || ''}`
+      )
+    })
+  ;(data.items || [])
+    .filter((item) => item.action === 'REDUCE')
+    .forEach((item) => {
+      lines.push(
+        `- 个股 ${item.name || '--'}（${item.code || '--'}）减仓 ${formatQuantity(item.suggestedQuantity)} 股（约 ${formatAmount(item.suggestedAmount)} 元）`
+      )
+    })
+  if (!lines.length) return
+  const text = lines.join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+    message.success('调仓清单已复制')
+  } catch {
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    document.body.appendChild(textarea)
+    textarea.select()
+    try {
+      document.execCommand('copy')
+      message.success('调仓清单已复制')
+    } catch {
+      message.warning('复制失败，请手动复制')
+    }
+    document.body.removeChild(textarea)
   }
 }
 

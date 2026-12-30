@@ -25,6 +25,12 @@
           <el-button size="small" @click="applyRange(90)">近90天</el-button>
           <el-button size="small" @click="applyRange(180)">近180天</el-button>
         </el-button-group>
+        <el-button size="small" @click="copyAiPrompt">
+          <Icon icon="ep:copy-document" class="mr-5px" />复制 AI 复盘提示
+        </el-button>
+        <el-button size="small" type="primary" plain @click="goAiAnalysis">
+          <Icon icon="ep:magic-stick" class="mr-5px" />前往 AI 复盘
+        </el-button>
         <el-button size="small" :loading="loading" @click="load">
           <Icon icon="ep:refresh" class="mr-5px" />刷新
         </el-button>
@@ -98,6 +104,53 @@
           <ul class="suggestion-list">
             <li v-for="(tip, index) in report.suggestions" :key="index">{{ tip }}</li>
           </ul>
+        </div>
+      </el-card>
+
+      <el-card shadow="never">
+        <template #header>个股行为统计（{{ report.stockStats?.length || 0 }}）</template>
+        <el-table :data="report.stockStats || []" size="small" stripe class="desktop-table" empty-text="区间内暂无成交或清仓股票">
+          <el-table-column label="股票" min-width="130">
+            <template #default="{ row }">
+              <strong>{{ row.name || '--' }}</strong>
+              <span class="muted-text">{{ row.code || '--' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="tradeCount" label="成交笔数" width="90" align="right" />
+          <el-table-column label="买入金额" width="120" align="right">
+            <template #default="{ row }">{{ formatAmount(row.buyAmount) }}</template>
+          </el-table-column>
+          <el-table-column label="卖出金额" width="120" align="right">
+            <template #default="{ row }">{{ formatAmount(row.sellAmount) }}</template>
+          </el-table-column>
+          <el-table-column prop="closedCount" label="清仓笔数" width="90" align="right" />
+          <el-table-column label="已实现盈亏" width="120" align="right">
+            <template #default="{ row }">
+              <span :class="changeClass(row.realizedProfit, 'profit')">{{ formatAmount(row.realizedProfit) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="胜率" width="90" align="right">
+            <template #default="{ row }">{{ formatPercent(row.winRate) }}</template>
+          </el-table-column>
+        </el-table>
+        <div class="mobile-card-list">
+          <div v-for="row in report.stockStats || []" :key="row.stockId ?? row.code ?? ''" class="month-card">
+            <div class="month-card__head">
+              <strong>{{ row.name || row.code || '--' }}</strong>
+              <span class="muted-text">{{ row.tradeCount }} 笔成交</span>
+            </div>
+            <div class="month-card__grid">
+              <div><span>买入</span><strong>{{ formatAmount(row.buyAmount) }}</strong></div>
+              <div><span>卖出</span><strong>{{ formatAmount(row.sellAmount) }}</strong></div>
+              <div>
+                <span>已实现盈亏 / 胜率</span>
+                <strong :class="changeClass(row.realizedProfit, 'profit')">
+                  {{ formatAmount(row.realizedProfit) }} · {{ formatPercent(row.winRate) }}
+                </strong>
+              </div>
+            </div>
+          </div>
+          <el-empty v-if="!report.stockStats?.length" description="区间内暂无成交或清仓股票" :image-size="60" />
         </div>
       </el-card>
 
@@ -176,6 +229,8 @@ import {
 
 defineOptions({ name: 'FinanceStockBehavior' })
 
+const message = useMessage()
+
 const loading = ref(false)
 const report = ref<StockBehaviorReportVO>()
 const range = ref<[string, string] | null>([
@@ -215,6 +270,48 @@ const load = async () => {
   } finally {
     loading.value = false
   }
+}
+
+const router = useRouter()
+const buildAiPrompt = () => {
+  const data = report.value
+  if (!data) return ''
+  const lines = [
+    `请根据以下交易行为体检结果，帮我分析交易问题并给出可执行的改进计划（区间 ${data.beginDate} ~ ${data.endDate}）：`,
+    `- 行为评分：${data.score}（${data.ratingLabel}）`,
+    `- 交易 ${data.tradeCount} 笔（买 ${data.buyCount} / 卖 ${data.sellCount}），月均 ${formatDecimal(data.monthlyAvgTrades)} 笔，年化换手 ${formatPercent(data.annualTurnoverRate)}`,
+    `- 交易费用 ${formatAmount(data.totalFee)}（费率 ${formatPercent(data.feeRate)}），已实现盈亏 ${formatAmount(data.realizedProfit)}`,
+    `- 追涨杀跌率 ${formatPercent(data.chaseRate)}（买入后被套 ${data.chaseBuyCount} 笔、卖出后卖飞 ${data.prematureSellCount} 笔）`,
+    `- 盈利持仓平均 ${formatDays(data.avgWinHoldingDays)}，亏损持仓平均 ${formatDays(data.avgLossHoldingDays)}`,
+    `- 诊断：${(data.diagnoses || []).map((item) => `${item.label}（${item.value || ''}）`).join('；')}`,
+    `- 建议：${(data.suggestions || []).join('；')}`
+  ]
+  return lines.join('\n')
+}
+
+const copyAiPrompt = async () => {
+  const text = buildAiPrompt()
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    message.success('已复制 AI 复盘提示，可粘贴到 AI 交易复盘中')
+  } catch {
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    document.body.appendChild(textarea)
+    textarea.select()
+    try {
+      document.execCommand('copy')
+      message.success('已复制 AI 复盘提示')
+    } catch {
+      message.warning('复制失败，请手动复制')
+    }
+    document.body.removeChild(textarea)
+  }
+}
+
+const goAiAnalysis = () => {
+  router.push('/finance/stock-ai-analysis')
 }
 
 const applyRange = (days: number) => {
