@@ -68,6 +68,14 @@
           <el-tag effect="plain">{{ activeBriefing.briefingType === 'WEEKLY' ? '周报' : '日报' }}</el-tag>
           <span>{{ formatRange(activeBriefing) }}</span>
           <span>口径 {{ activeBriefing.calculationVersion }}</span>
+          <div class="briefing-export-actions">
+            <el-button size="small" @click="handleExportImage">
+              <Icon icon="ep:picture" class="mr-4px" />导出图片
+            </el-button>
+            <el-button size="small" @click="handleExportPdf">
+              <Icon icon="ep:printer" class="mr-4px" />导出 PDF
+            </el-button>
+          </div>
         </div>
         <div v-if="metricEntries.length" class="briefing-metrics">
           <div v-for="item in metricEntries" :key="item.key" class="briefing-metric">
@@ -86,6 +94,11 @@ import { BriefingStockApi, type StockBriefingType, type StockBriefingVO } from '
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
 import StockPageHeader from '../components/StockPageHeader.vue'
 import { formatDateTime, formatNumber, formatPercent } from '../utils/format'
+import {
+  exportBriefingImage,
+  printBriefingPdf,
+  type BriefingExportData
+} from '../utils/briefing-export'
 
 defineOptions({ name: 'FinanceStockBriefing' })
 
@@ -162,6 +175,39 @@ const formatRange = (row: StockBriefingVO) =>
 
 const formatTime = (value?: string | null) => (value ? formatDateTime(value, 'YYYY-MM-DD HH:mm') : '--')
 
+const buildExportData = (): BriefingExportData | null => {
+  const briefing = activeBriefing.value
+  if (!briefing) return null
+  return {
+    title: briefing.title || '复盘简报',
+    typeLabel: briefing.briefingType === 'WEEKLY' ? '周报' : '日报',
+    rangeText: formatRange(briefing),
+    calculationVersion: briefing.calculationVersion,
+    generatedAtText: formatTime(briefing.createTime),
+    metrics: metricEntries.value.map((item) => ({
+      label: metricLabel(item.key),
+      value: formatMetric(item.key, item.value)
+    })),
+    summaryText: briefing.summaryText || ''
+  }
+}
+
+const handleExportImage = () => {
+  const data = buildExportData()
+  if (!data) return
+  if (!exportBriefingImage(data)) {
+    message.error('当前浏览器不支持 Canvas 导出图片')
+  }
+}
+
+const handleExportPdf = () => {
+  const data = buildExportData()
+  if (!data) return
+  if (!printBriefingPdf(data)) {
+    message.warning('打印窗口被浏览器拦截，请允许弹出窗口后重试')
+  }
+}
+
 const loadList = async () => {
   loading.value = true
   try {
@@ -210,6 +256,13 @@ onMounted(loadList)
   margin-bottom: 14px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.briefing-export-actions {
+  display: inline-flex;
+  margin-left: auto;
+  align-items: center;
+  gap: 6px;
 }
 
 .briefing-metrics {
