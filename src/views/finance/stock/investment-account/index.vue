@@ -81,6 +81,7 @@
             记录资产
           </el-button>
           <el-button size="small" @click="openHistory(item)">资产记录</el-button>
+          <el-button size="small" type="primary" plain @click="openRebalance(item)">目标与再平衡</el-button>
           <el-button
             size="small"
             :loading="importingId === item.id"
@@ -174,6 +175,8 @@
         <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
       </el-table>
     </el-drawer>
+
+    <StockRebalanceDrawer ref="rebalanceDrawerRef" />
   </div>
 </template>
 
@@ -187,6 +190,7 @@ import {
 } from '@/api/finance/stock'
 import StockPageHeader from '../components/StockPageHeader.vue'
 import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
+import StockRebalanceDrawer from './components/StockRebalanceDrawer.vue'
 import {
   changeClass as changeClassValue,
   formatNumber,
@@ -220,6 +224,11 @@ const valueForm = reactive({ valueDate: dayjs().format('YYYY-MM-DD'), totalAsset
 const historyVisible = ref(false)
 const historyTarget = ref<StockInvestmentAccountVO>()
 const historyValues = ref<StockInvestmentAccountValueVO[]>([])
+const rebalanceDrawerRef = ref<InstanceType<typeof StockRebalanceDrawer>>()
+
+const openRebalance = (item: StockInvestmentAccountVO) => {
+  rebalanceDrawerRef.value?.open(item)
+}
 
 const achievedCount = computed(() => accounts.value.filter((item) => item.goalStatus === 'ACHIEVED').length)
 
