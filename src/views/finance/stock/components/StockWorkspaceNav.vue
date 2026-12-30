@@ -58,6 +58,7 @@ type WorkspaceKey =
   | 'statistics'
   | 'ai'
   | 'alert'
+  | 'events'
   | 'briefing'
   | 'sharing'
   | 'message'
@@ -142,6 +143,14 @@ const items: WorkspaceItem[] = [
     path: '/finance/stock-alert',
     description: '管理价格、计划与到期预警规则及触发记录',
     match: ['/finance/stock-alert']
+  },
+  {
+    key: 'events',
+    label: '事件日历',
+    icon: 'ep:calendar',
+    path: '/finance/stock-events',
+    description: '管理财报、分红、解禁与股东大会事件并接收到期提醒',
+    match: ['/finance/stock-events']
   },
   {
     key: 'briefing',

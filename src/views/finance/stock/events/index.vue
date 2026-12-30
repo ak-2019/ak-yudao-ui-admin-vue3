@@ -1,0 +1,542 @@
+<template>
+  <div class="finance-stock-page events-page">
+    <StockWorkspaceNav />
+    <StockPageHeader
+      title="事件日历"
+      eyebrow="EVENT CALENDAR"
+      icon="ep:calendar"
+      subtitle="集中管理跟踪股票的财报披露、分红除权、限售解禁与股东大会日期，到期前自动发送提醒。"
+    >
+      <template #meta>
+        <el-tag type="info" effect="plain">共 {{ events.length }} 个事件</el-tag>
+        <el-tag v-if="todayCount" type="danger" effect="plain">今日 {{ todayCount }} 个</el-tag>
+        <el-tag v-if="weekCount" type="warning" effect="plain">未来 7 天 {{ weekCount }} 个</el-tag>
+      </template>
+      <template #actions>
+        <el-button :loading="loading" @click="load">
+          <Icon icon="ep:refresh" class="mr-5px" />刷新
+        </el-button>
+        <el-button v-hasPermi="['finance:stock-event:update']" type="primary" @click="openCreate">
+          <Icon icon="ep:plus" class="mr-5px" />新增事件
+        </el-button>
+      </template>
+    </StockPageHeader>
+
+    <el-card shadow="never">
+      <template #header>
+        <div class="events-toolbar">
+          <div class="toolbar-filters">
+            <el-select v-model="filterType" size="small" clearable placeholder="全部类型" class="type-select">
+              <el-option v-for="item in eventTypes" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+            <el-input v-model="keyword" size="small" clearable placeholder="搜索标题 / 股票 / 备注" class="keyword-input" />
+            <el-switch v-model="onlyFuture" active-text="列表仅看未来" size="small" />
+          </div>
+          <span class="muted-text">日历格显示筛选后的事件，最多展示 2 条</span>
+        </div>
+      </template>
+      <el-calendar v-model="calendarDate">
+        <template #date-cell="{ data }">
+          <div class="calendar-cell">
+            <span class="calendar-day">{{ Number(data.day.split('-')[2]) }}</span>
+            <div class="calendar-events">
+              <span
+                v-for="event in (eventsByDay[data.day] || []).slice(0, 2)"
+                :key="event.id"
+                class="calendar-chip"
+                :class="`type-${event.eventType.toLowerCase()}`"
+                :title="`${event.eventTypeLabel || ''} · ${event.title}`"
+                @click.stop="openEdit(event)"
+              >
+                {{ event.name || event.title }}
+              </span>
+              <span v-if="(eventsByDay[data.day]?.length || 0) > 2" class="calendar-more">
+                +{{ (eventsByDay[data.day]?.length || 0) - 2 }}
+              </span>
+            </div>
+          </div>
+        </template>
+      </el-calendar>
+    </el-card>
+
+    <el-card shadow="never">
+      <template #header>
+        <div class="events-toolbar">
+          <span>事件列表（{{ filteredEvents.length }}）</span>
+          <span class="muted-text">加载范围：近半年至未来一年</span>
+        </div>
+      </template>
+
+      <el-table
+        v-loading="loading"
+        :data="filteredEvents"
+        stripe
+        class="desktop-table"
+        empty-text="暂无事件，点击右上角新增"
+      >
+        <el-table-column label="日期" width="150">
+          <template #default="{ row }">
+            <strong>{{ row.eventDate }}</strong>
+            <span class="muted-text">{{ daysUntilLabel(row.daysUntil) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="类型" width="110">
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain" :type="typeTagType(row.eventType)">
+              {{ row.eventTypeLabel || typeLabel(row.eventType) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="股票" min-width="130">
+          <template #default="{ row }">
+            <strong>{{ row.name || '--' }}</strong>
+            <span class="muted-text">{{ row.code || '--' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="title" label="标题" min-width="180" show-overflow-tooltip />
+        <el-table-column label="提醒" width="130">
+          <template #default="{ row }">
+            <span>{{ row.remindDays === 0 ? '当天提醒' : `提前 ${row.remindDays} 天` }}</span>
+            <el-tag v-if="row.reminded" size="small" type="success" effect="plain" class="reminded-tag">已提醒</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
+        <el-table-column label="操作" width="120" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" v-hasPermi="['finance:stock-event:update']" @click="openEdit(row)">
+              编辑
+            </el-button>
+            <el-button link type="danger" v-hasPermi="['finance:stock-event:update']" @click="handleDelete(row)">
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="mobile-card-list">
+        <div v-for="row in filteredEvents" :key="row.id" class="event-card">
+          <div class="event-card__head">
+            <el-tag size="small" effect="plain" :type="typeTagType(row.eventType)">
+              {{ row.eventTypeLabel || typeLabel(row.eventType) }}
+            </el-tag>
+            <strong>{{ row.eventDate }}</strong>
+            <span class="event-card__days">{{ daysUntilLabel(row.daysUntil) }}</span>
+          </div>
+          <div class="event-card__title">{{ row.title }}</div>
+          <div class="event-card__meta">
+            {{ row.name || '--' }} {{ row.code ? `(${row.code})` : '' }} ·
+            {{ row.remindDays === 0 ? '当天提醒' : `提前 ${row.remindDays} 天` }}
+            <el-tag v-if="row.reminded" size="small" type="success" effect="plain">已提醒</el-tag>
+          </div>
+          <div v-if="row.note" class="event-card__note">{{ row.note }}</div>
+          <div class="event-card__actions">
+            <el-button size="small" v-hasPermi="['finance:stock-event:update']" @click="openEdit(row)">编辑</el-button>
+            <el-button size="small" type="danger" plain v-hasPermi="['finance:stock-event:update']" @click="handleDelete(row)">
+              删除
+            </el-button>
+          </div>
+        </div>
+        <el-empty v-if="!filteredEvents.length" description="暂无事件" :image-size="60" />
+      </div>
+    </el-card>
+
+    <el-dialog
+      v-model="formVisible"
+      :title="form.id ? '编辑事件' : '新增事件'"
+      width="min(560px, calc(100vw - 24px))"
+      append-to-body
+    >
+      <el-form label-position="top">
+        <div class="form-grid">
+          <el-form-item label="事件类型" required>
+            <el-select v-model="form.eventType" class="!w-full">
+              <el-option v-for="item in eventTypes" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="事件日期" required>
+            <el-date-picker v-model="form.eventDate" type="date" value-format="YYYY-MM-DD" class="!w-full" />
+          </el-form-item>
+          <el-form-item label="股票代码">
+            <el-input v-model="form.code" maxlength="32" placeholder="例如 600519（可选）" />
+          </el-form-item>
+          <el-form-item label="股票名称">
+            <el-input v-model="form.name" maxlength="64" placeholder="例如 贵州茅台（可选）" />
+          </el-form-item>
+        </div>
+        <el-form-item label="事件标题" required>
+          <el-input v-model="form.title" maxlength="200" show-word-limit placeholder="例如：2026 年年度报告披露" />
+        </el-form-item>
+        <div class="form-grid">
+          <el-form-item label="提前提醒天数（0 表示当天）">
+            <el-input-number v-model="form.remindDays" :min="0" :max="30" :precision="0" class="!w-full" />
+          </el-form-item>
+        </div>
+        <el-form-item label="备注">
+          <el-input v-model="form.note" type="textarea" :rows="2" maxlength="500" placeholder="例如：分红方案、解禁比例等" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="formVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submit">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import dayjs from 'dayjs'
+import {
+  EventStockApi,
+  type StockEventType,
+  type StockEventVO
+} from '@/api/finance/stock'
+import StockPageHeader from '../components/StockPageHeader.vue'
+import StockWorkspaceNav from '../components/StockWorkspaceNav.vue'
+
+defineOptions({ name: 'FinanceStockEvents' })
+
+const message = useMessage()
+const loading = ref(false)
+const submitting = ref(false)
+const events = ref<StockEventVO[]>([])
+const filterType = ref<StockEventType | ''>('')
+const keyword = ref('')
+const onlyFuture = ref(true)
+const calendarDate = ref(new Date())
+
+const eventTypes: Array<{ label: string; value: StockEventType }> = [
+  { label: '财报披露', value: 'EARNINGS' },
+  { label: '分红除权', value: 'DIVIDEND' },
+  { label: '限售解禁', value: 'UNLOCK' },
+  { label: '股东大会', value: 'MEETING' }
+]
+const typeLabels: Record<string, string> = {
+  EARNINGS: '财报披露',
+  DIVIDEND: '分红除权',
+  UNLOCK: '限售解禁',
+  MEETING: '股东大会'
+}
+const typeLabel = (type: string) => typeLabels[type] || type
+const typeTagType = (type: string) =>
+  type === 'EARNINGS' ? 'primary' : type === 'DIVIDEND' ? 'success' : type === 'UNLOCK' ? 'warning' : 'info'
+const daysUntilLabel = (days?: number | null) => {
+  if (days == null) return ''
+  if (days === 0) return '今天'
+  if (days > 0) return `还有 ${days} 天`
+  return `已过 ${-days} 天`
+}
+
+const matchedEvents = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  return events.value.filter((item) => {
+    const matchesType = !filterType.value || item.eventType === filterType.value
+    const matchesKeyword =
+      !kw ||
+      `${item.title} ${item.code ?? ''} ${item.name ?? ''} ${item.note ?? ''}`
+        .toLowerCase()
+        .includes(kw)
+    return matchesType && matchesKeyword
+  })
+})
+
+const filteredEvents = computed(() =>
+  onlyFuture.value ? matchedEvents.value.filter((item) => (item.daysUntil ?? 0) >= 0) : matchedEvents.value
+)
+
+const eventsByDay = computed(() => {
+  const map: Record<string, StockEventVO[]> = {}
+  matchedEvents.value.forEach((item) => {
+    const key = item.eventDate
+    if (!map[key]) map[key] = []
+    map[key].push(item)
+  })
+  return map
+})
+
+const todayCount = computed(() => events.value.filter((item) => item.daysUntil === 0).length)
+const weekCount = computed(
+  () => events.value.filter((item) => item.daysUntil != null && item.daysUntil >= 0 && item.daysUntil <= 7).length
+)
+
+const formVisible = ref(false)
+const form = reactive({
+  id: undefined as number | undefined,
+  eventType: 'EARNINGS' as StockEventType,
+  title: '',
+  eventDate: '',
+  code: '',
+  name: '',
+  remindDays: 3,
+  note: ''
+})
+
+const load = async () => {
+  loading.value = true
+  try {
+    const today = dayjs()
+    events.value = await EventStockApi.getEventList({
+      beginDate: today.subtract(180, 'day').format('YYYY-MM-DD'),
+      endDate: today.add(365, 'day').format('YYYY-MM-DD')
+    })
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    loading.value = false
+  }
+}
+
+const openCreate = () => {
+  Object.assign(form, {
+    id: undefined,
+    eventType: 'EARNINGS',
+    title: '',
+    eventDate: dayjs().format('YYYY-MM-DD'),
+    code: '',
+    name: '',
+    remindDays: 3,
+    note: ''
+  })
+  formVisible.value = true
+}
+
+const openEdit = (row: StockEventVO) => {
+  Object.assign(form, {
+    id: row.id,
+    eventType: row.eventType,
+    title: row.title,
+    eventDate: row.eventDate,
+    code: row.code || '',
+    name: row.name || '',
+    remindDays: row.remindDays ?? 3,
+    note: row.note || ''
+  })
+  formVisible.value = true
+}
+
+const submit = async () => {
+  if (submitting.value) return
+  if (!form.title.trim()) {
+    message.warning('请输入事件标题')
+    return
+  }
+  if (!form.eventDate) {
+    message.warning('请选择事件日期')
+    return
+  }
+  submitting.value = true
+  try {
+    const payload = {
+      id: form.id,
+      eventType: form.eventType,
+      title: form.title.trim(),
+      eventDate: form.eventDate,
+      code: form.code.trim() || undefined,
+      name: form.name.trim() || undefined,
+      remindDays: form.remindDays,
+      note: form.note.trim() || undefined
+    }
+    if (form.id) {
+      await EventStockApi.updateEvent(payload)
+      message.success('事件已更新')
+    } else {
+      await EventStockApi.createEvent(payload)
+      message.success('事件已创建')
+    }
+    formVisible.value = false
+    await load()
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  } finally {
+    submitting.value = false
+  }
+}
+
+const handleDelete = async (row: StockEventVO) => {
+  try {
+    await message.confirm(`确定删除事件「${row.title}」吗？`)
+  } catch {
+    return
+  }
+  try {
+    await EventStockApi.deleteEvent(row.id)
+    message.success('事件已删除')
+    await load()
+  } catch {
+    // 请求错误由 Axios 全局拦截器提示
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.events-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.toolbar-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.type-select {
+  width: 120px;
+}
+
+.keyword-input {
+  width: 200px;
+}
+
+.events-page :deep(.el-calendar__body) {
+  padding: 8px 0 0;
+}
+
+.calendar-cell {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.calendar-day {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.calendar-events {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.calendar-chip {
+  padding: 1px 4px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--el-text-color-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.calendar-chip.type-earnings {
+  background: var(--el-color-primary-light-8);
+}
+
+.calendar-chip.type-dividend {
+  background: var(--el-color-success-light-8);
+}
+
+.calendar-chip.type-unlock {
+  background: var(--el-color-warning-light-8);
+}
+
+.calendar-chip.type-meeting {
+  background: var(--el-color-info-light-8);
+}
+
+.calendar-more {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.mobile-card-list {
+  display: none;
+}
+
+.event-card {
+  padding: 12px;
+  background: var(--finance-surface-muted, var(--el-fill-color-light));
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+}
+
+.event-card__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.event-card__days {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.event-card__title {
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.event-card__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.event-card__note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  word-break: break-word;
+}
+
+.event-card__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+  gap: 6px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+
+.reminded-tag {
+  margin-left: 6px;
+}
+
+.muted-text {
+  display: block;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+@media (max-width: 720px) {
+  .desktop-table {
+    display: none;
+  }
+
+  .mobile-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .keyword-input {
+    width: 150px;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
